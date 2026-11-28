@@ -27,7 +27,7 @@ function bap_get_tg_default_templates() {
         'digest' => "<h1>📊 {badge}Informe de Seguridad ({period})</h1>\n"
                   . "<p><b>Sitio:</b> {site_name} · <b>Total bloqueos:</b> <b>{total_hits}</b> · <b>IPs únicas:</b> <b>{unique_ips}</b></p>\n"
                   . "<h3>🌍 Top Países Atacantes</h3>\n{top_countries_list}\n"
-                  . "<h3>🚨 Eventos Bloqueados Agrupados</h3>\n{events_table}\n"
+                  . "<blockquote expandable><b>🚨 Eventos Bloqueados Agrupados:</b>\n{events_table}</blockquote>\n"
                   . "<blockquote expandable><b>🏢 Top ASNs:</b>\n{top_asns_text}</blockquote>",
 
         'login'  => "<h2>{status_icon} {badge}Conexión Exitosa — {site_name}</h2>\n"
@@ -96,6 +96,9 @@ function bap_tg_rich_to_fallback_html( $rich_html ) {
 
 function bap_render_custom_tg_template( $type, array $vars, $override_html = null ) {
     $tpl  = ( null !== $override_html ) ? bap_sanitize_tg_rich_html( $override_html ) : bap_get_tg_template_html( $type );
+    if ( 'digest' === $type && false !== strpos( $tpl, '{events_table}' ) && ! preg_match( '/<blockquote\b[^>]*expandable[^>]*>.*?\{events_table\}/is', $tpl ) ) {
+        $tpl = str_replace( '{events_table}', '<blockquote expandable>{events_table}</blockquote>', $tpl );
+    }
     $rich = strtr( $tpl, $vars );
     return [
         'rich'     => $rich,
