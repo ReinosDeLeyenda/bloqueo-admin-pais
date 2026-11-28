@@ -139,7 +139,7 @@ add_action( 'bap_daily_logs_cleanup', function() {
     $cutoff = gmdate( 'Y-m-d H:i:s', time() - ( $days * DAY_IN_SECONDS ) );
     $wpdb->query( $wpdb->prepare( "DELETE FROM `{$table}` WHERE created_at < %s", $cutoff ) );
 } );
-function bap_render_normal_visits_subtab() {
+function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
     global $wpdb;
     bap_maybe_create_visits_table();
     $table  = bap_get_visits_table_name();
@@ -251,7 +251,7 @@ function bap_render_normal_visits_subtab() {
 
         <form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" style="display:flex;align-items:center;gap:8px;margin:0;flex-wrap:wrap;">
             <input type="hidden" name="page" value="bap-admin-estadisticas" />
-            <input type="hidden" name="subtab" value="visitas" />
+            <input type="hidden" name="subtab" value="<?php echo esc_attr( 'dc' === $default_net ? 'bots' : 'visitas' ); ?>" />
             <select name="v_range" onchange="this.form.submit();" style="font-weight:600;">
                 <option value="today" <?php selected( $range, 'today' ); ?>>Hoy</option>
                 <option value="7d" <?php selected( $range, '7d' ); ?>>Últimos 7 días</option>
@@ -262,7 +262,7 @@ function bap_render_normal_visits_subtab() {
             <input type="text" name="v_q" value="<?php echo esc_attr( $filter_q ); ?>" placeholder="Filtrar IP, pais, ASN o URL..." class="regular-text" style="width:210px;" />
             <button type="submit" class="button button-secondary">Filtrar</button>
             <?php if ( '' !== $filter_q ) : ?>
-                <a href="<?php echo esc_url( admin_url( 'admin.php?page=bap-admin-estadisticas&subtab=visitas' ) ); ?>" class="button button-secondary">Limpiar</a>
+                <a href="<?php echo esc_url( admin_url( 'admin.php?page=bap-admin-estadisticas&subtab=' . ( 'dc' === $default_net ? 'bots' : 'visitas' ) ) ); ?>" class="button button-secondary">Limpiar</a>
             <?php endif; ?>
         </form>
     </div>
@@ -422,7 +422,7 @@ function bap_render_normal_visits_subtab() {
 
     <?php bap_render_visits_analytics_cards( $analytics_data ); ?>
 
-    <h2 style="margin:18px 0 10px 0;">Ultimas 100 visitas normales</h2>
+    <h2 style="margin:18px 0 10px 0;"><?php echo esc_html( 'dc' === $default_net ? 'Últimas 100 visitas de Datacenters / Cloud / Bots' : 'Últimas 100 visitas de ISPs Domésticos' ); ?></h2>
     <div style="overflow-x:auto;">
         <table class="widefat striped">
             <thead>

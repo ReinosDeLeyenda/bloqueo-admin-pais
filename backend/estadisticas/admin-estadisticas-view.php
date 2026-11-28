@@ -10,6 +10,7 @@ $valid = [
     'bloqueos'  => 'Bloqueos',
     'actividad' => 'Actividad Admin',
     'visitas'   => 'Visitas Normales',
+    'bots'      => 'Visitas Bots / Cloud',
 ];
 if ( ! isset( $valid[ $sub ] ) ) {
     $sub = 'bloqueos';
@@ -32,7 +33,9 @@ $stats_base_url = add_query_arg(
     <?php bap_render_subtabs( $tab_base_url, $valid, $sub ); ?>
 
     <?php if ( 'visitas' === $sub ) : ?>
-        <?php if ( function_exists( 'bap_render_normal_visits_subtab' ) ) { bap_render_normal_visits_subtab(); } ?>
+        <?php if ( function_exists( 'bap_render_normal_visits_subtab' ) ) { bap_render_normal_visits_subtab( 'isp' ); } ?>
+    <?php elseif ( 'bots' === $sub ) : ?>
+        <?php if ( function_exists( 'bap_render_normal_visits_subtab' ) ) { bap_render_normal_visits_subtab( 'dc' ); } ?>
     <?php elseif ( 'actividad' === $sub ) : ?>
         <?php if ( function_exists( 'bap_render_activity_logs_subtab' ) ) { bap_render_activity_logs_subtab(); } ?>
     <?php else : ?>
