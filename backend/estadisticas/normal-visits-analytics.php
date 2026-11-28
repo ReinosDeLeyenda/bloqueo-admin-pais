@@ -324,3 +324,113 @@ function bap_render_visits_compact_charts( $table, $extra_where ) {
     </div>
     <?php
 }
+
+function bap_get_dc_cidrs_path() {
+    return function_exists( 'bap_get_geo_storage_path' )
+        ? bap_get_geo_storage_path( 'dc-cidrs.dat' )
+        : WP_CONTENT_DIR . '/uploads/bap-geo/dc-cidrs.dat';
+}
+
+function bap_download_dc_cidrs_database() {
+    $gh_raw  = 'https://' . implode( '.', [ 'raw', 'githubusercontent', 'com' ] ) . '/';
+    $sources = [
+        $gh_raw . 'X4BNet/lists_vpn/main/output/datacenter/ipv4.txt',
+        $gh_raw . 'X4BNet/lists_vpn/main/output/vpn/ipv4.txt',
+        $gh_raw . 'jhassine/server-ip-addresses/master/data/datacenters.txt',
+    ];
+
+    $tmp_all = wp_tempnam( 'bap_dc_all' );
+    $out_fh  = @fopen( $tmp_all, 'wb' );
+    if ( ! $out_fh ) {
+        return new WP_Error( 'dc_tmp', 'No se pudo crear archivo temporal para rangos Datacenter.' );
+    }
+
+    $downloaded_any = false;
+    foreach ( $sources as $url ) {
+        $tmp_part = wp_tempnam( 'bap_dc_part' );
+        $res      = wp_remote_get( $url, [ 'timeout' => 35, 'stream' => true, 'filename' => $tmp_part ] );
+        if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) && file_exists( $tmp_part ) ) {
+            $in_fh = @fopen( $tmp_part, 'rb' );
+            if ( $in_fh ) {
+                while ( ( $line = fgets( $in_fh ) ) !== false ) {
+                    fwrite( $out_fh, $line );
+                }
+                fclose( $in_fh );
+                $downloaded_any = true;
+            }
+        }
+        @unlink( $tmp_part );
+    }
+    fclose( $out_fh );
+
+    if ( ! $downloaded_any ) {
+        @unlink( $tmp_all );
+        return new WP_Error( 'dc_dl_fail', 'No se pudieron descargar las listas CIDR de Datacenters/VPN.' );
+    }
+
+    $dest = bap_get_dc_cidrs_path();
+    if ( function_exists( 'bap_parse_custom_db_to_stream' ) ) {
+        $count = bap_parse_custom_db_to_stream( $tmp_all, $dest );
+        @unlink( $tmp_all );
+        if ( is_wp_error( $count ) ) {
+            return $count;
+        }
+        update_option( 'bap_dc_cidrs_count', (int) $count, false );
+        update_option( 'bap_dc_cidrs_updated', current_time( 'mysql' ), false );
+        return (int) $count;
+    }
+
+    @unlink( $tmp_all );
+    return new WP_Error( 'dc_parser', 'Parser CIDR no disponible.' );
+}
+
+function bap_load_dc_cidr_buckets() {
+    static $buckets = null;
+    if ( null !== $buckets ) {
+        return $buckets;
+    }
+    $buckets = [];
+    $path    = bap_get_dc_cidrs_path();
+    if ( ! file_exists( $path ) ) {
+        return $buckets;
+    }
+    $fh = @fopen( $path, 'rb' );
+    if ( ! $fh ) {
+        return $buckets;
+    }
+    while ( ( $line = fgets( $fh ) ) !== false ) {
+        $cidr = trim( $line );
+        if ( '' === $cidr ) {
+            continue;
+        }
+        $prefix = strtok( $cidr, '.' );
+        if ( false !== $prefix ) {
+            $buckets[ $prefix ][] = $cidr;
+        }
+    }
+    fclose( $fh );
+    return $buckets;
+}
+
+function bap_is_ip_datacenter_or_cloud( $ip, $asn = '' ) {
+    if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+        if ( function_exists( 'bap_is_tor_exit_node' ) && bap_is_tor_exit_node( $ip ) ) {
+            return true;
+        }
+        if ( function_exists( 'bap_is_in_firehol' ) && false !== bap_is_in_firehol( $ip ) ) {
+            return true;
+        }
+        $buckets = bap_load_dc_cidr_buckets();
+        if ( ! empty( $buckets ) && function_exists( 'bap_ip_matches_cidr' ) ) {
+            $first_octet = strtok( $ip, '.' );
+            if ( isset( $buckets[ $first_octet ] ) ) {
+                foreach ( $buckets[ $first_octet ] as $cidr ) {
+                    if ( bap_ip_matches_cidr( $ip, $cidr ) ) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return bap_is_datacenter_asn( $asn );
+}

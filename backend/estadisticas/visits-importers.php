@@ -83,7 +83,7 @@ function bap_import_newstatpress_batch( $offset = 0, $limit = 2500 ) {
     }
 
     if ( ! empty( $values ) ) {
-        $sql = "INSERT INTO `{$dst}` (ip_address, country_code, asn, request_uri, referer, user_agent, created_at) VALUES " . implode( ', ', $values );
+        $sql = "INSERT INTO `{$dst}` (ip_address, country_code, asn, is_dc, request_uri, referer, user_agent, created_at) VALUES " . implode( ', ', $values );
         $wpdb->query( $wpdb->prepare( $sql, $params ) );
     }
 
@@ -196,7 +196,7 @@ function bap_import_iawp_batch( $offset = 0, $limit = 2500 ) {
     }
 
     if ( ! empty( $values ) ) {
-        $ins = "INSERT INTO `{$dst}` (ip_address, country_code, asn, request_uri, referer, user_agent, created_at) VALUES " . implode( ', ', $values );
+        $ins = "INSERT INTO `{$dst}` (ip_address, country_code, asn, is_dc, request_uri, referer, user_agent, created_at) VALUES " . implode( ', ', $values );
         $wpdb->query( $wpdb->prepare( $ins, $params ) );
     }
 

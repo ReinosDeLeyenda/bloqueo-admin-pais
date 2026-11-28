@@ -10,7 +10,7 @@ function bap_get_visits_table_name() {
 }
 
 function bap_maybe_create_visits_table() {
-    if ( '1.0' === get_option( 'bap_visits_table_ver' ) ) {
+    if ( '1.1' === get_option( 'bap_visits_table_ver' ) ) {
         return;
     }
     global $wpdb;
@@ -22,18 +22,20 @@ function bap_maybe_create_visits_table() {
         ip_address varchar(45) NOT NULL,
         country_code varchar(16) NOT NULL,
         asn varchar(190) NOT NULL DEFAULT '',
+        is_dc tinyint(1) NOT NULL DEFAULT 0,
         request_uri text NOT NULL,
         referer text NOT NULL,
         user_agent text NOT NULL,
         created_at datetime NOT NULL,
         PRIMARY KEY (id),
         KEY idx_created_at (created_at),
-        KEY idx_ip_address (ip_address)
+        KEY idx_ip_address (ip_address),
+        KEY idx_is_dc (is_dc)
     ) {$charset};";
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     dbDelta( $sql );
-    update_option( 'bap_visits_table_ver', '1.0' );
+    update_option( 'bap_visits_table_ver', '1.1' );
 }
 add_action( 'admin_init', 'bap_maybe_create_visits_table' );
 
@@ -120,12 +122,13 @@ add_action( 'template_redirect', function() {
             'ip_address'   => $ip,
             'country_code' => $country,
             'asn'          => $asn,
+            'is_dc'        => ( function_exists( 'bap_is_ip_datacenter_or_cloud' ) && bap_is_ip_datacenter_or_cloud( $ip, $asn ) ) ? 1 : 0,
             'request_uri'  => $uri ?: '/',
             'referer'      => $ref,
             'user_agent'   => $ua,
             'created_at'   => current_time( 'mysql' ),
         ],
-        [ '%s', '%s', '%s', '%s', '%s', '%s', '%s' ]
+        [ '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s' ]
     );
 }, 20 );
 
@@ -244,7 +247,8 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
             <label><input type="checkbox" name="bap_track_normal_visits" value="1" <?php checked( $tracking_on ); ?> /> <strong>Registrar visitas</strong></label>
             <label><input type="checkbox" name="bap_visits_exclude_seo" value="1" <?php checked( $excl_seo_on ); ?> /> Excluir bots SEO (Googlebot/Bingbot)</label>
             <button type="submit" name="bap_toggle_visits_tracking" class="button button-primary">Guardar</button>
-            <button type="submit" name="bap_export_visits_csv" class="button button-secondary">Exportar CSV</button>
+                        <button type="submit" name="bap_export_visits_csv" class="button button-secondary">Exportar CSV</button>
+            <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary" title="Descarga rangos CIDR de Datacenters/VPNs (X4BNet + Server-IPs) y reclasifica todas las visitas">Actualizar DB Datacenters / Reclasificar (<?php echo number_format_i18n( (int) get_option( 'bap_dc_cidrs_count', 0 ) ); ?> CIDR)</button>
             <?php if ( function_exists( 'bap_find_newstatpress_table' ) && '' !== bap_find_newstatpress_table() ) : ?>
                 <button type="button" class="button button-secondary bap-ajax-import-visits" data-source="newstatpress" data-label="NewStatPress">Importar de NewStatPress</button>
             <?php endif; ?>
@@ -295,6 +299,53 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
         var pctEl = document.getElementById("bap-imp-pct-txt");
         var bar = document.getElementById("bap-imp-bar");
 
+                var syncDcBtn = document.getElementById("bap-btn-sync-dc-db");
+        if (syncDcBtn) {
+            syncDcBtn.addEventListener("click", function() {
+                if (!confirm("¿Descargar la base de datos CIDR de Datacenters/VPNs y reclasificar todo el historial de visitas?")) return;
+                syncDcBtn.disabled = true;
+                box.style.display = "block";
+                txt.textContent = "Descargando listas CIDR de Datacenters y VPNs (X4BNet + Server-IPs)...";
+                bar.style.width = "5%";
+                pctEl.textContent = "5%";
+                var doneCount = 0;
+
+                function stepReclassify(lastId, dlDb) {
+                    var fd = new FormData();
+                    fd.append("action", "bap_reclassify_visits_step");
+                    fd.append("nonce", nonce);
+                    fd.append("last_id", lastId);
+                    if (dlDb) fd.append("download_db", "1");
+
+                    fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
+                        .then(function(r) { return r.json(); })
+                        .then(function(res) {
+                            if (!res || !res.success) {
+                                txt.textContent = "Error: " + (res && res.data ? res.data : "Fallo al reclasificar");
+                                syncDcBtn.disabled = false;
+                                return;
+                            }
+                            var d = res.data;
+                            doneCount += (d.processed || 0);
+                            var pct = d.total > 0 ? Math.min(100, Math.max(10, Math.round((doneCount / d.total) * 100))) : 100;
+                            bar.style.width = pct + "%";
+                            pctEl.textContent = pct + "%";
+                            txt.textContent = "Reclasificando visitas por CIDR: " + doneCount.toLocaleString() + " / " + (d.total || doneCount).toLocaleString() + "...";
+
+                            if (!d.done) {
+                                stepReclassify(d.last_id, false);
+                            } else {
+                                txt.textContent = "¡Base de datos Datacenter actualizada y visitas reclasificadas! Recargando...";
+                                setTimeout(function(){ window.location.reload(); }, 900);
+                            }
+                        })
+                        .catch(function() {
+                            setTimeout(function(){ stepReclassify(lastId, false); }, 1500);
+                        });
+                }
+                stepReclassify(0, true);
+            });
+        }
         document.querySelectorAll(".bap-ajax-import-visits").forEach(function(btn) {
             btn.addEventListener("click", function() {
                 var src = btn.getAttribute("data-source");
@@ -469,3 +520,60 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
     </div>
     <?php
 }
+
+add_action( 'wp_ajax_bap_reclassify_visits_step', function() {
+    if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'bap_visits_action', 'nonce', false ) ) {
+        wp_send_json_error( 'No autorizado.' );
+    }
+    global $wpdb;
+    $table  = bap_get_visits_table_name();
+    $last_id = max( 0, (int) ( $_POST['last_id'] ?? 0 ) );
+
+    if ( 0 === $last_id && ! empty( $_POST['download_db'] ) ) {
+        $dl = bap_download_dc_cidrs_database();
+        if ( is_wp_error( $dl ) ) {
+            wp_send_json_error( $dl->get_error_message() );
+        }
+    }
+
+    $total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
+    $rows  = $wpdb->get_results(
+        $wpdb->prepare( "SELECT id, ip_address, asn, is_dc FROM `{$table}` WHERE id > %d ORDER BY id ASC LIMIT 2500", $last_id ),
+        ARRAY_A
+    );
+
+    if ( empty( $rows ) ) {
+        wp_send_json_success( [ 'done' => true, 'last_id' => $last_id, 'processed' => 0, 'total' => $total ] );
+    }
+
+    $dc_ids  = [];
+    $isp_ids = [];
+    $max_id  = $last_id;
+
+    foreach ( $rows as $r ) {
+        $id     = (int) $r['id'];
+        $max_id = max( $max_id, $id );
+        $is_dc  = bap_is_ip_datacenter_or_cloud( (string) $r['ip_address'], (string) $r['asn'] ) ? 1 : 0;
+        if ( $is_dc !== (int) $r['is_dc'] ) {
+            if ( 1 === $is_dc ) {
+                $dc_ids[] = $id;
+            } else {
+                $isp_ids[] = $id;
+            }
+        }
+    }
+
+    if ( ! empty( $dc_ids ) ) {
+        $wpdb->query( "UPDATE `{$table}` SET is_dc = 1 WHERE id IN (" . implode( ',', $dc_ids ) . ')' );
+    }
+    if ( ! empty( $isp_ids ) ) {
+        $wpdb->query( "UPDATE `{$table}` SET is_dc = 0 WHERE id IN (" . implode( ',', $isp_ids ) . ')' );
+    }
+
+    wp_send_json_success( [
+        'done'      => ( count( $rows ) < 2500 ),
+        'last_id'   => $max_id,
+        'processed' => count( $rows ),
+        'total'     => $total,
+    ] );
+} );
