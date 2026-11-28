@@ -335,7 +335,7 @@ function bap_render_normal_visits_subtab() {
     <style>
     .bap-vis-hero-grid { display: grid; grid-template-columns: 260px minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin: 16px 0; align-items: stretch; }
     .bap-vis-hero-grid .card { min-width: 0 !important; max-width: none !important; width: auto !important; box-sizing: border-box; }
-    .bap-vis-top3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 18px 0; align-items: stretch; }
+    .bap-vis-top3-grid { display: grid; grid-template-columns: 135px minmax(260px, 0.85fr) minmax(0, 1.45fr); gap: 16px; margin: 0 0 18px 0; align-items: stretch; }
     .bap-vis-top3-grid .card { min-width: 0 !important; max-width: none !important; width: auto !important; margin: 0 !important; box-sizing: border-box; }
     @media (max-width: 1150px) {
         .bap-vis-hero-grid { grid-template-columns: 1fr; }
