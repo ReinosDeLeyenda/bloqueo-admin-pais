@@ -187,13 +187,20 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
         $date_where = $wpdb->prepare( ' AND created_at >= %s', gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) );
     }
 
+    $net_filter = isset( $_GET['v_net'] ) ? sanitize_key( wp_unslash( $_GET['v_net'] ) ) : $default_net;
+    if ( ! in_array( $net_filter, [ 'all', 'isp', 'dc' ], true ) ) {
+        $net_filter = $default_net;
+    }
+    $dc_rx     = function_exists( 'bap_get_datacenter_asn_regex' ) ? esc_sql( bap_get_datacenter_asn_regex() ) : 'Amazon|AWS|Hetzner|DigitalOcean|OVH|Google|Microsoft|Azure|Cloudflare|Linode|Akamai|Vultr|Leaseweb|Contabo|Scaleway|Babbar|Facebook|ByteDance|Alibaba|Tencent|Oracle|Fast Zone|M247|Datacamp|CDN77|hosting|datacenter|cloud|server|vps';
+    $net_where = ( 'isp' === $net_filter ) ? " AND asn NOT REGEXP '{$dc_rx}'" : ( ( 'dc' === $net_filter ) ? " AND asn REGEXP '{$dc_rx}'" : '' );
+
     $seo_where   = $hide_seo_q ? " AND user_agent NOT REGEXP 'Googlebot|Bingbot|DuckDuckBot|Applebot|Baiduspider|YandexBot'" : '';
-    $extra_where = $date_where . $seo_where;
+    $extra_where = $date_where . $seo_where . $net_where;
 
     $since_24h  = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
     $total_vis  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}` WHERE 1=1{$extra_where}" );
     $unique_vis = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT ip_address) FROM `{$table}` WHERE 1=1{$extra_where}" );
-    $vis_24h    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE created_at >= %s{$seo_where}", $since_24h ) );
+    $vis_24h    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE created_at >= %s{$seo_where}{$net_where}", $since_24h ) );
 
     $top_countries = $wpdb->get_results( "SELECT country_code, COUNT(*) AS total FROM `{$table}` WHERE 1=1{$extra_where} GROUP BY country_code ORDER BY total DESC LIMIT 5" );
     $top_asns      = $wpdb->get_results( "SELECT asn, COUNT(*) AS total FROM `{$table}` WHERE asn != ''{$extra_where} GROUP BY asn ORDER BY total DESC LIMIT 5" );
@@ -257,6 +264,11 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
                 <option value="7d" <?php selected( $range, '7d' ); ?>>Últimos 7 días</option>
                 <option value="30d" <?php selected( $range, '30d' ); ?>>Últimos 30 días</option>
                 <option value="all" <?php selected( $range, 'all' ); ?>>Todo el historial</option>
+            </select>
+                        <select name="v_net" onchange="this.form.submit();" style="font-weight:600;">
+                <option value="isp" <?php selected( $net_filter, 'isp' ); ?>>Solo ISPs Domésticos</option>
+                <option value="dc" <?php selected( $net_filter, 'dc' ); ?>>Solo Datacenters / Bots</option>
+                <option value="all" <?php selected( $net_filter, 'all' ); ?>>Todas las redes</option>
             </select>
             <label style="font-size:12px;"><input type="checkbox" name="v_no_seo" value="1" <?php checked( $hide_seo_q ); ?> onchange="this.form.submit();" /> Ocultar bots SEO</label>
             <input type="text" name="v_q" value="<?php echo esc_attr( $filter_q ); ?>" placeholder="Filtrar IP, pais, ASN o URL..." class="regular-text" style="width:210px;" />
