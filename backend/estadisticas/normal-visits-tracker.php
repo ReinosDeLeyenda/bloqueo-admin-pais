@@ -248,7 +248,7 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
             <label><input type="checkbox" name="bap_visits_exclude_seo" value="1" <?php checked( $excl_seo_on ); ?> /> Excluir bots SEO (Googlebot/Bingbot)</label>
             <button type="submit" name="bap_toggle_visits_tracking" class="button button-primary">Guardar</button>
                         <button type="submit" name="bap_export_visits_csv" class="button button-secondary">Exportar CSV</button>
-            <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary" title="Descarga rangos CIDR de Datacenters/VPNs (X4BNet + Server-IPs) y reclasifica todas las visitas">Actualizar DB Datacenters / Reclasificar (<?php echo number_format_i18n( (int) get_option( 'bap_dc_cidrs_count', 0 ) ); ?> CIDR · <?php echo number_format_i18n( (int) get_option( 'bap_dc_asns_count', 0 ) ); ?> ASN)</button>
+            <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary" title="Reclasifica todo el historial de visitas usando la base de datos local de Datacenters/ASN-DROP">Reclasificar historial (DB local)</button>
             <?php if ( function_exists( 'bap_find_newstatpress_table' ) && '' !== bap_find_newstatpress_table() ) : ?>
                 <button type="button" class="button button-secondary bap-ajax-import-visits" data-source="newstatpress" data-label="NewStatPress">Importar de NewStatPress</button>
             <?php endif; ?>
@@ -302,7 +302,7 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
                 var syncDcBtn = document.getElementById("bap-btn-sync-dc-db");
         if (syncDcBtn) {
             syncDcBtn.addEventListener("click", function() {
-                if (!confirm("¿Descargar la base de datos CIDR de Datacenters/VPNs y reclasificar todo el historial de visitas?")) return;
+                if (!confirm("¿Reclasificar todo el historial de visitas usando la base de datos local de Datacenters / ASN-DROP (descargable en 1. Datos y Sesiones)?")) return;
                 syncDcBtn.disabled = true;
                 box.style.display = "block";
                 txt.textContent = "Descargando listas CIDR de Datacenters y VPNs (X4BNet + Server-IPs)...";
@@ -343,7 +343,7 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
                             setTimeout(function(){ stepReclassify(lastId, false); }, 1500);
                         });
                 }
-                stepReclassify(0, true);
+                stepReclassify(0, false);
             });
         }
         document.querySelectorAll(".bap-ajax-import-visits").forEach(function(btn) {

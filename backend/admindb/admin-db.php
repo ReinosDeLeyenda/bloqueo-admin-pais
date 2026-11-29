@@ -43,6 +43,7 @@ function bap_delete_single_db( $key ) {
         'abuse'   => [ bap_get_abuseipdb_path(), 'bap_abuseipdb_last_updated', 'bap_abuseipdb_count' ],
         'tor'     => [ bap_get_tor_list_path(), 'bap_tor_last_updated', 'bap_tor_count' ],
         'firehol' => [ bap_get_firehol_list_path(), 'bap_firehol_last_updated', 'bap_firehol_count' ],
+        'dc'      => [ function_exists( 'bap_get_dc_cidrs_path' ) ? bap_get_dc_cidrs_path() : '', 'bap_dc_cidrs_updated', 'bap_dc_cidrs_count' ],
     ];
     if ( isset( $map[ $key ] ) ) {
         list( $path, $opt_date, $opt_cnt ) = $map[ $key ];
@@ -50,6 +51,7 @@ function bap_delete_single_db( $key ) {
             @unlink( $path );
         }
         delete_option( $opt_date );
+        if ( 'dc' === $key ) { if ( function_exists( 'bap_get_dc_asns_path' ) && file_exists( bap_get_dc_asns_path() ) ) { @unlink( bap_get_dc_asns_path() ); } delete_option( 'bap_dc_asns_count' ); }
         if ( '' !== $opt_cnt ) {
             delete_option( $opt_cnt );
         }
@@ -73,6 +75,7 @@ function bap_run_db_updates_by_state( $target_state ) {
         'AbuseIPDB' => [ file_exists( bap_get_abuseipdb_path() ), (string) get_option( 'bap_abuseipdb_last_updated', '' ), fn() => bap_download_abuseipdb_database() ],
         'Tor'       => [ file_exists( bap_get_tor_list_path() ), (string) get_option( 'bap_tor_last_updated', '' ), fn() => bap_download_tor_database() ],
         'FireHOL'   => [ file_exists( bap_get_firehol_list_path() ), (string) get_option( 'bap_firehol_last_updated', '' ), fn() => bap_download_firehol_database() ],
+        'Datacenters' => [ ( function_exists( 'bap_get_dc_cidrs_path' ) && file_exists( bap_get_dc_cidrs_path() ) ), (string) get_option( 'bap_dc_cidrs_updated', '' ), fn() => bap_download_dc_cidrs_database() ],
     ];
 
     $updated = [];
@@ -124,7 +127,8 @@ function bap_run_all_db_updates() {
         'ASN'       => bap_download_mmdb_database( 'asn' ),
         'AbuseIPDB' => bap_download_abuseipdb_database(),
         'Tor'       => bap_download_tor_database(),
-        'FireHOL'   => bap_download_firehol_database(),
+        'FireHOL'     => bap_download_firehol_database(),
+        'Datacenters' => bap_download_dc_cidrs_database(),
     ];
     $errs = [];
     foreach ( $tasks as $name => $r ) {
@@ -195,7 +199,7 @@ function bap_handle_db_actions() {
             : '<div class="notice notice-warning is-dismissible"><p><strong>Proceso completado con avisos:</strong> ' . esc_html( implode( ' | ', $errs ) ) . '</p></div>';
     }
     if ( isset( $_POST['bap_delete_all_dbs'] ) ) {
-        foreach ( [ 'country', 'asn', 'abuse', 'tor', 'firehol' ] as $k ) {
+        foreach ( [ 'country', 'asn', 'abuse', 'tor', 'firehol', 'dc' ] as $k ) {
             bap_delete_single_db( $k );
         }
         return '<div class="notice notice-success is-dismissible"><p><strong>Todas las bases de datos locales han sido eliminadas.</strong></p></div>';
@@ -219,6 +223,7 @@ function bap_handle_db_actions() {
         'bap_upload_tor_db'     => fn() => bap_install_tor_from_content( (string) @file_get_contents( $_FILES['bap_tor_file']['tmp_name'] ?? '' ) ),
         'bap_update_firehol_db' => fn() => bap_download_firehol_database(),
         'bap_upload_firehol_db' => fn() => bap_install_firehol_from_content( (string) @file_get_contents( $_FILES['bap_firehol_file']['tmp_name'] ?? '' ) ),
+        'bap_update_dc_db'      => fn() => bap_download_dc_cidrs_database(),
     ];
 
     foreach ( $uploads as $btn => $fn ) {
