@@ -21,7 +21,33 @@ function bap_find_iawp_views_table() {
     return ( is_string( $found ) && '' !== $found ) ? $found : '';
 }
 
-function bap_import_newstatpress_batch( $offset = 0, $limit = 2500 ) {
+function bap_get_visits_import_state( $source = '' ) {
+    $st = get_option( 'bap_visits_import_state', [] );
+    if ( ! is_array( $st ) || empty( $st['source'] ) ) {
+        return null;
+    }
+    if ( '' !== $source && $st['source'] !== $source ) {
+        return null;
+    }
+    return $st;
+}
+
+function bap_save_visits_import_state( $source, $offset, $last_id, $imported, $total ) {
+    update_option( 'bap_visits_import_state', [
+        'source'     => (string) $source,
+        'offset'     => (int) $offset,
+        'last_id'    => (int) $last_id,
+        'imported'   => (int) $imported,
+        'total'      => (int) $total,
+        'updated_at' => current_time( 'mysql' ),
+    ], false );
+}
+
+function bap_clear_visits_import_state() {
+    delete_option( 'bap_visits_import_state' );
+}
+
+function bap_import_newstatpress_batch( $offset = 0, $limit = 2500, $last_id = 0, $prev_imported = 0, $known_total = 0 ) {
     global $wpdb;
     bap_maybe_create_visits_table();
 
@@ -30,31 +56,65 @@ function bap_import_newstatpress_batch( $offset = 0, $limit = 2500 ) {
         return new WP_Error( 'no_nsp', 'No se encontro la tabla de NewStatPress en MySQL.' );
     }
 
-    $total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$src}` WHERE (spider IS NULL OR spider = '')" );
-    $rows  = $wpdb->get_results(
-        $wpdb->prepare(
-            "SELECT date, time, ip, urlrequested, agent, referrer
-             FROM `{$src}`
-             WHERE (spider IS NULL OR spider = '')
-             LIMIT %d OFFSET %d",
-            $limit,
-            $offset
-        ),
-        ARRAY_A
-    );
+    $cols   = $wpdb->get_col( "DESCRIBE `{$src}`", 0 );
+    $has_id = is_array( $cols ) && in_array( 'id', $cols, true );
+
+    $total = $known_total > 0
+        ? (int) $known_total
+        : (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$src}` WHERE (spider IS NULL OR spider = '')" );
+
+    if ( $has_id ) {
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT id, date, time, ip, urlrequested, agent, referrer
+                 FROM `{$src}`
+                 WHERE id > %d AND (spider IS NULL OR spider = '')
+                 ORDER BY id ASC
+                 LIMIT %d",
+                $last_id,
+                $limit
+            ),
+            ARRAY_A
+        );
+    } else {
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT date, time, ip, urlrequested, agent, referrer
+                 FROM `{$src}`
+                 WHERE (spider IS NULL OR spider = '')
+                 LIMIT %d OFFSET %d",
+                $limit,
+                $offset
+            ),
+            ARRAY_A
+        );
+    }
 
     if ( empty( $rows ) ) {
-        return [ 'done' => true, 'imported' => 0, 'next_offset' => $offset, 'total' => $total ];
+        bap_clear_visits_import_state();
+        return [
+            'done'        => true,
+            'imported'    => 0,
+            'total_imp'   => (int) $prev_imported,
+            'next_offset' => $offset,
+            'last_id'     => $last_id,
+            'total'       => max( $total, $offset ),
+        ];
     }
 
     $dst       = bap_get_visits_table_name();
     $imported  = 0;
     $asn_cache = [];
     $cc_cache  = [];
+    $dc_cache  = [];
     $values    = [];
     $params    = [];
+    $max_id    = $last_id;
 
     foreach ( $rows as $r ) {
+        if ( $has_id && isset( $r['id'] ) ) {
+            $max_id = max( $max_id, (int) $r['id'] );
+        }
         $ip = trim( (string) ( $r['ip'] ?? '' ) );
         if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
             continue;
@@ -64,6 +124,9 @@ function bap_import_newstatpress_batch( $offset = 0, $limit = 2500 ) {
         }
         if ( ! isset( $asn_cache[ $ip ] ) ) {
             $asn_cache[ $ip ] = function_exists( 'bap_get_asn_by_ip' ) ? bap_get_asn_by_ip( $ip ) : '';
+        }
+        if ( ! isset( $dc_cache[ $ip ] ) ) {
+            $dc_cache[ $ip ] = ( function_exists( 'bap_is_ip_datacenter_or_cloud' ) && bap_is_ip_datacenter_or_cloud( $ip, $asn_cache[ $ip ] ) ) ? 1 : 0;
         }
 
         $d_raw = preg_replace( '/[^0-9]/', '', (string) ( $r['date'] ?? '' ) );
@@ -77,8 +140,8 @@ function bap_import_newstatpress_batch( $offset = 0, $limit = 2500 ) {
         $ref = mb_substr( esc_url_raw( (string) ( $r['referrer'] ?? '' ) ), 0, 500 );
         $ua  = mb_substr( sanitize_text_field( (string) ( $r['agent'] ?? '' ) ), 0, 500 );
 
-        $values[] = '(%s, %s, %s, %s, %s, %s, %s)';
-        array_push( $params, $ip, $cc_cache[ $ip ], $asn_cache[ $ip ], $uri, $ref, $ua, $dt );
+        $values[] = '(%s, %s, %s, %d, %s, %s, %s, %s)';
+        array_push( $params, $ip, $cc_cache[ $ip ], $asn_cache[ $ip ], $dc_cache[ $ip ], $uri, $ref, $ua, $dt );
         $imported++;
     }
 
@@ -87,15 +150,27 @@ function bap_import_newstatpress_batch( $offset = 0, $limit = 2500 ) {
         $wpdb->query( $wpdb->prepare( $sql, $params ) );
     }
 
-    $next = $offset + count( $rows );
+    $next      = $offset + count( $rows );
+    $total_imp = (int) $prev_imported + $imported;
+    $done      = ( count( $rows ) < $limit || ( ! $has_id && $next >= $total ) );
+
+    if ( $done ) {
+        bap_clear_visits_import_state();
+    } else {
+        bap_save_visits_import_state( 'newstatpress', $next, $max_id, $total_imp, max( $total, $next ) );
+    }
+
     return [
-        'done'        => ( count( $rows ) < $limit || $next >= $total ),
+        'done'        => $done,
         'imported'    => $imported,
+        'total_imp'   => $total_imp,
         'next_offset' => $next,
+        'last_id'     => $max_id,
         'total'       => max( $total, $next ),
     ];
 }
-function bap_import_iawp_batch( $offset = 0, $limit = 2500 ) {
+
+function bap_import_iawp_batch( $offset = 0, $limit = 2500, $prev_imported = 0, $known_total = 0 ) {
     global $wpdb;
     bap_maybe_create_visits_table();
 
@@ -104,7 +179,7 @@ function bap_import_iawp_batch( $offset = 0, $limit = 2500 ) {
         return new WP_Error( 'no_iawp', 'No se encontraron las tablas de Independent Analytics en MySQL.' );
     }
 
-    $total  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$v_tbl}`" );
+    $total  = $known_total > 0 ? (int) $known_total : (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$v_tbl}`" );
     $p      = $wpdb->prefix . 'independent_analytics_';
     $s_tbl  = $p . 'sessions';
     $r_tbl  = $p . 'resources';
@@ -160,7 +235,15 @@ function bap_import_iawp_batch( $offset = 0, $limit = 2500 ) {
     );
 
     if ( empty( $rows ) ) {
-        return [ 'done' => true, 'imported' => 0, 'next_offset' => $offset, 'total' => $total ];
+        bap_clear_visits_import_state();
+        return [
+            'done'        => true,
+            'imported'    => 0,
+            'total_imp'   => (int) $prev_imported,
+            'next_offset' => $offset,
+            'last_id'     => 0,
+            'total'       => max( $total, $offset ),
+        ];
     }
 
     $dst      = bap_get_visits_table_name();
@@ -190,8 +273,8 @@ function bap_import_iawp_batch( $offset = 0, $limit = 2500 ) {
         $ua        = ! empty( $ua_parts ) ? implode( ' / ', $ua_parts ) . ' (IAWP)' : 'Independent Analytics';
         $sid_label = 'iawp-sess-' . (int) ( $r['sid'] ?? 0 );
 
-        $values[] = '(%s, %s, %s, %s, %s, %s, %s)';
-        array_push( $params, $sid_label, $cc, 'Independent Analytics', $uri, $ref, $ua, $dt );
+        $values[] = '(%s, %s, %s, %d, %s, %s, %s, %s)';
+        array_push( $params, $sid_label, $cc, 'Independent Analytics', 0, $uri, $ref, $ua, $dt );
         $imported++;
     }
 
@@ -200,11 +283,22 @@ function bap_import_iawp_batch( $offset = 0, $limit = 2500 ) {
         $wpdb->query( $wpdb->prepare( $ins, $params ) );
     }
 
-    $next = $offset + count( $rows );
+    $next      = $offset + count( $rows );
+    $total_imp = (int) $prev_imported + $imported;
+    $done      = ( count( $rows ) < $limit || $next >= $total );
+
+    if ( $done ) {
+        bap_clear_visits_import_state();
+    } else {
+        bap_save_visits_import_state( 'iawp', $next, 0, $total_imp, max( $total, $next ) );
+    }
+
     return [
-        'done'        => ( count( $rows ) < $limit || $next >= $total ),
+        'done'        => $done,
         'imported'    => $imported,
+        'total_imp'   => $total_imp,
         'next_offset' => $next,
+        'last_id'     => 0,
         'total'       => max( $total, $next ),
     ];
 }
@@ -213,15 +307,78 @@ add_action( 'wp_ajax_bap_import_visits_step', function() {
     if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'bap_visits_action', 'nonce', false ) ) {
         wp_send_json_error( 'No autorizado.' );
     }
-    $source = sanitize_key( $_POST['source'] ?? '' );
-    $offset = max( 0, (int) ( $_POST['offset'] ?? 0 ) );
+    $source  = sanitize_key( $_POST['source'] ?? '' );
+    $offset  = max( 0, (int) ( $_POST['offset'] ?? 0 ) );
+    $last_id = max( 0, (int) ( $_POST['last_id'] ?? 0 ) );
+    $prev_i  = max( 0, (int) ( $_POST['prev_imported'] ?? 0 ) );
+    $total   = max( 0, (int) ( $_POST['known_total'] ?? 0 ) );
+
+    if ( ! empty( $_POST['reset'] ) ) {
+        bap_clear_visits_import_state();
+        $offset  = 0;
+        $last_id = 0;
+        $prev_i  = 0;
+        $total   = 0;
+    }
 
     $res = ( 'newstatpress' === $source )
-        ? bap_import_newstatpress_batch( $offset, 2500 )
-        : bap_import_iawp_batch( $offset, 2500 );
+        ? bap_import_newstatpress_batch( $offset, 2500, $last_id, $prev_i, $total )
+        : bap_import_iawp_batch( $offset, 2500, $prev_i, $total );
 
     if ( is_wp_error( $res ) ) {
         wp_send_json_error( $res->get_error_message() );
     }
     wp_send_json_success( $res );
+} );
+
+add_action( 'wp_ajax_bap_discard_visits_import', function() {
+    if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'bap_visits_action', 'nonce', false ) ) {
+        wp_send_json_error( 'No autorizado.' );
+    }
+    bap_clear_visits_import_state();
+    wp_send_json_success();
+} );
+
+add_action( 'wp_ajax_bap_autodetect_nsp_resume', function() {
+    if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'bap_visits_action', 'nonce', false ) ) {
+        wp_send_json_error( 'No autorizado.' );
+    }
+    global $wpdb;
+    $dst = bap_get_visits_table_name();
+    $src = bap_find_newstatpress_table();
+    if ( '' === $src ) {
+        wp_send_json_error( 'No se encontró la tabla de NewStatPress.' );
+    }
+
+    $stats   = $wpdb->get_row( "SELECT COUNT(*) AS cnt, MAX(created_at) AS max_dt FROM `{$dst}`", ARRAY_A );
+    $already = (int) ( $stats['cnt'] ?? 0 );
+    $max_dt  = (string) ( $stats['max_dt'] ?? '' );
+    $total   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$src}` WHERE (spider IS NULL OR spider = '')" );
+
+    if ( $already <= 0 || '' === $max_dt ) {
+        wp_send_json_error( 'No hay registros previos en ' . $dst . ' para reanudar.' );
+    }
+
+    $cols    = $wpdb->get_col( "DESCRIBE `{$src}`", 0 );
+    $has_id  = is_array( $cols ) && in_array( 'id', $cols, true );
+    $last_id = 0;
+
+    if ( $has_id ) {
+        $last_id = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT MAX(id) FROM `{$src}` WHERE (spider IS NULL OR spider = '') AND CONCAT(SUBSTR(date,1,4),'-',SUBSTR(date,5,2),'-',SUBSTR(date,7,2),' ',time) <= %s",
+                $max_dt
+            )
+        );
+    }
+
+    bap_save_visits_import_state( 'newstatpress', $already, $last_id, $already, max( $total, $already ) );
+
+    wp_send_json_success( [
+        'source'   => 'newstatpress',
+        'offset'   => $already,
+        'last_id'  => $last_id,
+        'imported' => $already,
+        'total'    => max( $total, $already ),
+    ] );
 } );

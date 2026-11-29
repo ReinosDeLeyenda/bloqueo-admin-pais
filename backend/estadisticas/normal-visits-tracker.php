@@ -251,6 +251,9 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
             <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary" title="Reclasifica todo el historial de visitas usando la base de datos local de Datacenters/ASN-DROP">Reclasificar historial (DB local)</button>
             <?php if ( function_exists( 'bap_find_newstatpress_table' ) && '' !== bap_find_newstatpress_table() ) : ?>
                 <button type="button" class="button button-secondary bap-ajax-import-visits" data-source="newstatpress" data-label="NewStatPress">Importar de NewStatPress</button>
+                <?php if ( ! is_array( $pending_imp ) && $total_vis > 0 ) : ?>
+                    <button type="button" id="bap-btn-autodetect-nsp" class="button button-secondary" title="Detecta en qué punto se cortó la importación anterior y continúa">Continuar importación previa</button>
+                <?php endif; ?>
             <?php endif; ?>
             <?php if ( function_exists( 'bap_find_iawp_views_table' ) && '' !== bap_find_iawp_views_table() ) : ?>
                 <button type="button" class="button button-secondary bap-ajax-import-visits" data-source="iawp" data-label="Independent Analytics">Importar de Independent Analytics</button>
@@ -282,6 +285,37 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
             <?php endif; ?>
         </form>
     </div>
+    <?php
+    $pending_imp = function_exists( 'bap_get_visits_import_state' ) ? bap_get_visits_import_state() : null;
+    if ( is_array( $pending_imp ) ) :
+        $p_src = (string) ( $pending_imp['source'] ?? 'newstatpress' );
+        $p_lbl = ( 'newstatpress' === $p_src ) ? 'NewStatPress' : 'Independent Analytics';
+        $p_off = (int) ( $pending_imp['offset'] ?? 0 );
+        $p_lid = (int) ( $pending_imp['last_id'] ?? 0 );
+        $p_imp = (int) ( $pending_imp['imported'] ?? 0 );
+        $p_tot = max( 1, (int) ( $pending_imp['total'] ?? 1 ) );
+        $p_pct = min( 99, round( ( $p_off / $p_tot ) * 100, 1 ) );
+    ?>
+        <div id="bap-resume-import-banner" class="notice notice-warning" style="margin:12px 0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+                <strong>Importación de <?php echo esc_html( $p_lbl ); ?> interrumpida (<?php echo esc_html( $p_pct ); ?>%):</strong>
+                Procesados <strong><?php echo number_format_i18n( $p_off ); ?></strong> de <strong><?php echo number_format_i18n( $p_tot ); ?></strong> registros
+                (<?php echo number_format_i18n( $p_imp ); ?> importados · Última actividad: <code><?php echo esc_html( $pending_imp['updated_at'] ?? '' ); ?></code>).
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="bap-btn-resume-import" class="button button-primary"
+                    data-source="<?php echo esc_attr( $p_src ); ?>"
+                    data-label="<?php echo esc_attr( $p_lbl ); ?>"
+                    data-offset="<?php echo (int) $p_off; ?>"
+                    data-last-id="<?php echo (int) $p_lid; ?>"
+                    data-imported="<?php echo (int) $p_imp; ?>"
+                    data-total="<?php echo (int) $p_tot; ?>">
+                    &#9654; Continuar importación
+                </button>
+                <button type="button" id="bap-btn-discard-import" class="button button-secondary">Descartar progreso</button>
+            </div>
+        </div>
+    <?php endif; ?>
     <div id="bap-visits-import-progress" style="display:none;margin:10px 0;padding:12px 16px;background:#0f172a;color:#f8fafc;border:1px solid #38bdf8;border-radius:6px;">
         <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;">
             <strong id="bap-imp-status-txt">Preparando importación...</strong>
@@ -346,53 +380,119 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
                 stepReclassify(0, false);
             });
         }
+                function startVisitsImport(src, lbl, startOffset, startLastId, startImported, knownTotal, isReset) {
+            document.querySelectorAll(".bap-ajax-import-visits").forEach(function(b){ b.disabled = true; });
+            var resBanner = document.getElementById("bap-resume-import-banner");
+            if (resBanner) resBanner.style.display = "none";
+            box.style.display = "block";
+            var totalImported = startImported || 0;
+            var curTotal = knownTotal || 0;
+
+            function runStep(offset, lastId, firstCall) {
+                var fd = new FormData();
+                fd.append("action", "bap_import_visits_step");
+                fd.append("nonce", nonce);
+                fd.append("source", src);
+                fd.append("offset", offset);
+                fd.append("last_id", lastId);
+                fd.append("prev_imported", totalImported);
+                fd.append("known_total", curTotal);
+                if (firstCall && isReset) fd.append("reset", "1");
+
+                fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
+                    .then(function(r) { return r.json(); })
+                    .then(function(res) {
+                        if (!res || !res.success) {
+                            txt.textContent = "Error: " + (res && res.data ? res.data : "Fallo en el lote (recarga y pulsa Continuar importación)");
+                            document.querySelectorAll(".bap-ajax-import-visits").forEach(function(b){ b.disabled = false; });
+                            return;
+                        }
+                        var d = res.data;
+                        totalImported = d.total_imp || (totalImported + (d.imported || 0));
+                        curTotal = d.total || curTotal;
+                        var pct = curTotal > 0 ? Math.min(100, Math.round((d.next_offset / curTotal) * 100)) : 100;
+                        bar.style.width = pct + "%";
+                        pctEl.textContent = pct + "%";
+                        txt.textContent = "Importando " + lbl + ": " + totalImported.toLocaleString() + " registros migrados (" + d.next_offset.toLocaleString() + " / " + curTotal.toLocaleString() + ")...";
+
+                        if (!d.done) {
+                            runStep(d.next_offset, d.last_id || 0, false);
+                        } else {
+                            txt.textContent = "¡Migración completada! Total importado: " + totalImported.toLocaleString() + " registros. Recargando...";
+                            setTimeout(function(){ window.location.reload(); }, 1000);
+                        }
+                    })
+                    .catch(function() {
+                        txt.textContent = "Reintentando lote en offset " + offset.toLocaleString() + "...";
+                        setTimeout(function(){ runStep(offset, lastId, false); }, 1500);
+                    });
+            }
+            runStep(startOffset || 0, startLastId || 0, true);
+        }
+
+        var autoDetBtn = document.getElementById("bap-btn-autodetect-nsp");
+        if (autoDetBtn) {
+            autoDetBtn.addEventListener("click", function() {
+                autoDetBtn.disabled = true;
+                autoDetBtn.textContent = "Calculando punto de corte...";
+                var fd = new FormData();
+                fd.append("action", "bap_autodetect_nsp_resume");
+                fd.append("nonce", nonce);
+                fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
+                    .then(function(r) { return r.json(); })
+                    .then(function(res) {
+                        if (!res || !res.success) {
+                            alert(res && res.data ? res.data : "No se pudo detectar el punto anterior.");
+                            autoDetBtn.disabled = false;
+                            autoDetBtn.textContent = "Continuar importación previa";
+                            return;
+                        }
+                        var d = res.data;
+                        startVisitsImport("newstatpress", "NewStatPress", d.offset, d.last_id, d.imported, d.total, false);
+                    })
+                    .catch(function() {
+                        autoDetBtn.disabled = false;
+                        autoDetBtn.textContent = "Continuar importación previa";
+                    });
+            });
+        }
+
+        var resumeBtn = document.getElementById("bap-btn-resume-import");
+        if (resumeBtn) {
+            resumeBtn.addEventListener("click", function() {
+                startVisitsImport(
+                    resumeBtn.getAttribute("data-source"),
+                    resumeBtn.getAttribute("data-label"),
+                    parseInt(resumeBtn.getAttribute("data-offset") || "0", 10),
+                    parseInt(resumeBtn.getAttribute("data-last-id") || "0", 10),
+                    parseInt(resumeBtn.getAttribute("data-imported") || "0", 10),
+                    parseInt(resumeBtn.getAttribute("data-total") || "0", 10),
+                    false
+                );
+            });
+        }
+
+        var discardBtn = document.getElementById("bap-btn-discard-import");
+        if (discardBtn) {
+            discardBtn.addEventListener("click", function() {
+                if (!confirm("¿Descartar el progreso guardado de la importación?")) return;
+                var fd = new FormData();
+                fd.append("action", "bap_discard_visits_import");
+                fd.append("nonce", nonce);
+                fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
+                    .then(function(){ var b = document.getElementById("bap-resume-import-banner"); if (b) b.remove(); });
+            });
+        }
+
         document.querySelectorAll(".bap-ajax-import-visits").forEach(function(btn) {
             btn.addEventListener("click", function() {
                 var src = btn.getAttribute("data-source");
                 var lbl = btn.getAttribute("data-label");
-                if (!confirm("¿Iniciar la migración por lotes desde " + lbl + "? No cierres esta pestaña hasta que llegue al 100%.")) return;
-
-                document.querySelectorAll(".bap-ajax-import-visits").forEach(function(b){ b.disabled = true; });
-                box.style.display = "block";
-                var totalImported = 0;
-
-                function runStep(offset) {
-                    var fd = new FormData();
-                    fd.append("action", "bap_import_visits_step");
-                    fd.append("nonce", nonce);
-                    fd.append("source", src);
-                    fd.append("offset", offset);
-
-                    fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
-                        .then(function(r) { return r.json(); })
-                        .then(function(res) {
-                            if (!res || !res.success) {
-                                txt.textContent = "Error: " + (res && res.data ? res.data : "Fallo en el lote");
-                                document.querySelectorAll(".bap-ajax-import-visits").forEach(function(b){ b.disabled = false; });
-                                return;
-                            }
-                            var d = res.data;
-                            totalImported += (d.imported || 0);
-                            var pct = d.total > 0 ? Math.min(100, Math.round((d.next_offset / d.total) * 100)) : 100;
-                            bar.style.width = pct + "%";
-                            pctEl.textContent = pct + "%";
-                            txt.textContent = "Importando " + lbl + ": " + totalImported.toLocaleString() + " registros migrados (" + d.next_offset.toLocaleString() + " / " + d.total.toLocaleString() + ")...";
-
-                            if (!d.done) {
-                                runStep(d.next_offset);
-                            } else {
-                                txt.textContent = "¡Migración completada! Total importado: " + totalImported.toLocaleString() + " registros. Recargando...";
-                                setTimeout(function(){ window.location.reload(); }, 1000);
-                            }
-                        })
-                        .catch(function() {
-                            txt.textContent = "Reintentando lote en offset " + offset + "...";
-                            setTimeout(function(){ runStep(offset); }, 1500);
-                        });
-                }
-                runStep(0);
+                if (!confirm("¿Iniciar la migración por lotes desde " + lbl + " desde el principio?")) return;
+                startVisitsImport(src, lbl, 0, 0, 0, 0, true);
             });
         });
+    });
     });
     </script>
     <style>
