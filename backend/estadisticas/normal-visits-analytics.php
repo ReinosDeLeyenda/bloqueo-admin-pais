@@ -420,7 +420,7 @@ function bap_format_visit_country_name( $iso ) {
         return '' !== $iso ? $iso : 'Desconocido';
     }
     $flag = function_exists( 'mb_chr' )
-        ? mb_chr( 127397 + ord( $iso[0] ), 'UTF-8' ) . mb_chr( 127397 + ord( $iso[1] ), 'UTF-8' )
+        ? mb_chr( 127397 + ord( $iso ), 'UTF-8' ) . mb_chr( 127397 + ord( $iso ), 'UTF-8' )
         : '';
     $name = $iso;
     if ( class_exists( 'Locale' ) ) {
