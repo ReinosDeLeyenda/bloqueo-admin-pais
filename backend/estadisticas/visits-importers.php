@@ -343,6 +343,9 @@ add_action( 'wp_ajax_bap_autodetect_nsp_resume', function() {
     if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'bap_visits_action', 'nonce', false ) ) {
         wp_send_json_error( 'No autorizado.' );
     }
+    if ( function_exists( 'set_time_limit' ) ) {
+        @set_time_limit( 120 );
+    }
     global $wpdb;
     $dst = bap_get_visits_table_name();
     $src = bap_find_newstatpress_table();
@@ -350,24 +353,35 @@ add_action( 'wp_ajax_bap_autodetect_nsp_resume', function() {
         wp_send_json_error( 'No se encontró la tabla de NewStatPress.' );
     }
 
-    $stats   = $wpdb->get_row( "SELECT COUNT(*) AS cnt, MAX(created_at) AS max_dt FROM `{$dst}`", ARRAY_A );
-    $already = (int) ( $stats['cnt'] ?? 0 );
-    $max_dt  = (string) ( $stats['max_dt'] ?? '' );
-    $total   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$src}` WHERE (spider IS NULL OR spider = '')" );
-
-    if ( $already <= 0 || '' === $max_dt ) {
+    $max_dst_id = (int) $wpdb->get_var( "SELECT MAX(id) FROM `{$dst}`" );
+    if ( $max_dst_id <= 0 ) {
         wp_send_json_error( 'No hay registros previos en ' . $dst . ' para reanudar.' );
     }
+
+    $last_row = $wpdb->get_row(
+        $wpdb->prepare( "SELECT created_at, ip_address, request_uri FROM `{$dst}` WHERE id = %d", $max_dst_id ),
+        ARRAY_A
+    );
+    $max_dt  = (string) ( $last_row['created_at'] ?? '' );
+    $already = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$dst}`" );
+
+    $tbl_status = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $src ), ARRAY_A );
+    $approx_tot = (int) ( $tbl_status['Rows'] ?? 0 );
+    $total      = $approx_tot > 0 ? $approx_tot : (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$src}`" );
 
     $cols    = $wpdb->get_col( "DESCRIBE `{$src}`", 0 );
     $has_id  = is_array( $cols ) && in_array( 'id', $cols, true );
     $last_id = 0;
 
-    if ( $has_id ) {
+    if ( $has_id && '' !== $max_dt ) {
+        $d_ymd = str_replace( '-', '', substr( $max_dt, 0, 10 ) );
+        $t_hms = substr( $max_dt, 11, 8 );
         $last_id = (int) $wpdb->get_var(
             $wpdb->prepare(
-                "SELECT MAX(id) FROM `{$src}` WHERE (spider IS NULL OR spider = '') AND CONCAT(SUBSTR(date,1,4),'-',SUBSTR(date,5,2),'-',SUBSTR(date,7,2),' ',time) <= %s",
-                $max_dt
+                "SELECT MAX(id) FROM `{$src}` WHERE date < %s OR (date = %s AND time <= %s)",
+                $d_ymd,
+                $d_ymd,
+                $t_hms
             )
         );
     }

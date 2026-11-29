@@ -430,80 +430,42 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
             runStep(startOffset || 0, startLastId || 0, true);
         }
 
-        var autoDetBtn = document.getElementById("bap-btn-autodetect-nsp");
+                var autoDetBtn = document.getElementById("bap-btn-autodetect-nsp");
         if (autoDetBtn) {
             autoDetBtn.addEventListener("click", function() {
                 autoDetBtn.disabled = true;
                 autoDetBtn.textContent = "Calculando punto de corte...";
+                box.style.display = "block";
+                bar.style.width = "3%";
+                pctEl.textContent = "...";
+                txt.textContent = "Localizando en MySQL el último registro importado antes del corte (puede tardar unos segundos)...";
+
                 var fd = new FormData();
                 fd.append("action", "bap_autodetect_nsp_resume");
                 fd.append("nonce", nonce);
                 fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
-                    .then(function(r) { return r.json(); })
-                    .then(function(res) {
+                    .then(function(r) { return r.text(); })
+                    .then(function(raw) {
+                        var res = null;
+                        try { res = JSON.parse(raw); } catch (e) {}
                         if (!res || !res.success) {
-                            alert(res && res.data ? res.data : "No se pudo detectar el punto anterior.");
+                            var errMsg = (res && res.data) ? res.data : "Tiempo de espera agotado o respuesta inválida del servidor.";
+                            txt.textContent = "Error: " + errMsg;
                             autoDetBtn.disabled = false;
                             autoDetBtn.textContent = "Continuar importación previa";
                             return;
                         }
                         var d = res.data;
+                        autoDetBtn.style.display = "none";
                         startVisitsImport("newstatpress", "NewStatPress", d.offset, d.last_id, d.imported, d.total, false);
                     })
-                    .catch(function() {
+                    .catch(function(err) {
+                        txt.textContent = "Error de conexión al calcular el punto de corte. Reinténtalo.";
                         autoDetBtn.disabled = false;
                         autoDetBtn.textContent = "Continuar importación previa";
                     });
             });
         }
-
-        var resumeBtn = document.getElementById("bap-btn-resume-import");
-        if (resumeBtn) {
-            resumeBtn.addEventListener("click", function() {
-                startVisitsImport(
-                    resumeBtn.getAttribute("data-source"),
-                    resumeBtn.getAttribute("data-label"),
-                    parseInt(resumeBtn.getAttribute("data-offset") || "0", 10),
-                    parseInt(resumeBtn.getAttribute("data-last-id") || "0", 10),
-                    parseInt(resumeBtn.getAttribute("data-imported") || "0", 10),
-                    parseInt(resumeBtn.getAttribute("data-total") || "0", 10),
-                    false
-                );
-            });
-        }
-
-        var discardBtn = document.getElementById("bap-btn-discard-import");
-        if (discardBtn) {
-            discardBtn.addEventListener("click", function() {
-                if (!confirm("¿Descartar el progreso guardado de la importación?")) return;
-                var fd = new FormData();
-                fd.append("action", "bap_discard_visits_import");
-                fd.append("nonce", nonce);
-                fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
-                    .then(function(){ var b = document.getElementById("bap-resume-import-banner"); if (b) b.remove(); });
-            });
-        }
-
-        document.querySelectorAll(".bap-ajax-import-visits").forEach(function(btn) {
-            btn.addEventListener("click", function() {
-                var src = btn.getAttribute("data-source");
-                var lbl = btn.getAttribute("data-label");
-                if (!confirm("¿Iniciar la migración por lotes desde " + lbl + " desde el principio?")) return;
-                startVisitsImport(src, lbl, 0, 0, 0, 0, true);
-            });
-        });
-    });
-    });
-    </script>
-    <style>
-    .bap-vis-hero-grid { display: grid; grid-template-columns: 260px minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin: 16px 0; align-items: stretch; }
-    .bap-vis-hero-grid .card { min-width: 0 !important; max-width: none !important; width: auto !important; box-sizing: border-box; }
-    .bap-vis-top3-grid { display: grid; grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.4fr); gap: 16px; margin: 0 0 18px 0; align-items: stretch; }
-    .bap-vis-top3-grid .card { min-width: 0 !important; max-width: none !important; width: auto !important; margin: 0 !important; box-sizing: border-box; }
-    @media (max-width: 1150px) {
-        .bap-vis-hero-grid { grid-template-columns: 1fr; }
-        .bap-vis-top3-grid { grid-template-columns: 1fr; }
-    }
     </style>
 
     <div class="bap-vis-hero-grid">
