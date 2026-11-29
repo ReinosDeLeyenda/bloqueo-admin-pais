@@ -69,7 +69,7 @@ function bap_classify_visit_referer( $referer, $site_host ) {
 
 function bap_build_visits_analytics_breakdown( $table, $where_sql, array $params ) {
     global $wpdb;
-    $sql  = "SELECT asn, request_uri, referer, user_agent FROM `{$table}` {$where_sql} ORDER BY id DESC LIMIT 3000";
+    $sql  = "SELECT asn, request_uri, referer, user_agent FROM `{$table}` {$where_sql} ORDER BY id DESC LIMIT 1500";
     $rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A ) : $wpdb->get_results( $sql, ARRAY_A );
 
     $site_host = preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) );
@@ -125,12 +125,17 @@ function bap_build_visits_analytics_breakdown( $table, $where_sql, array $params
 
 function bap_calculate_visits_session_metrics( $table, $where_sql, array $params ) {
     global $wpdb;
-    $sql  = "SELECT ip_address, UNIX_TIMESTAMP(created_at) AS ts FROM `{$table}` {$where_sql} ORDER BY ip_address ASC, created_at ASC LIMIT 25000";
+    $sql  = "SELECT ip_address, UNIX_TIMESTAMP(created_at) AS ts FROM `{$table}` {$where_sql} ORDER BY id DESC LIMIT 5000";
     $rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A ) : $wpdb->get_results( $sql, ARRAY_A );
 
     if ( empty( $rows ) ) {
         return [ 'sessions' => 0, 'pages_per_session' => 0.0, 'bounce_rate' => 0.0 ];
     }
+
+    usort( $rows, static function ( $a, $b ) {
+        $cmp = strcmp( (string) $a['ip_address'], (string) $b['ip_address'] );
+        return 0 !== $cmp ? $cmp : ( (int) $a['ts'] <=> (int) $b['ts'] );
+    } );
 
     $sessions = 0; $bounces = 0; $total_pages = 0; $prev_ip = ''; $prev_ts = 0; $cur_pages = 0;
     foreach ( $rows as $r ) {

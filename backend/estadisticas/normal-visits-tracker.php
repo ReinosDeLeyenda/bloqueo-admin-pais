@@ -190,19 +190,36 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
     $extra_where = $date_where . $seo_where . $net_where;
 
     $since_24h    = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
-    $total_vis    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}` WHERE 1=1{$extra_where}" );
-    $unique_vis   = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT ip_address) FROM `{$table}` WHERE 1=1{$extra_where}" );
     $vis_24h      = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE created_at >= %s{$seo_where}{$net_where}", $since_24h ) );
-    $any_rows_cnt = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
+    $any_rows_cnt = (int) $wpdb->get_var( "SELECT id FROM `{$table}` LIMIT 1" ) > 0 ? 1 : 0;
 
-    $country_stats = function_exists( 'bap_get_visits_country_breakdown' ) ? bap_get_visits_country_breakdown( $table, $extra_where ) : [];
-    $top_asns      = $wpdb->get_results( "SELECT asn, COUNT(*) AS total FROM `{$table}` WHERE asn != ''{$extra_where} GROUP BY asn ORDER BY total DESC LIMIT 5" );
-    $top_uris      = $wpdb->get_results( "SELECT request_uri, COUNT(*) AS total FROM `{$table}` WHERE request_uri != ''{$extra_where} GROUP BY request_uri ORDER BY total DESC LIMIT 5" );
+    $agg_cache_key = 'bap_vis_agg_' . md5( $extra_where );
+    $agg_cached    = ( 'all' === $range ) ? get_transient( $agg_cache_key ) : false;
+
+    if ( is_array( $agg_cached ) ) {
+        $total_vis     = (int) $agg_cached['total_vis'];
+        $unique_vis    = (int) $agg_cached['unique_vis'];
+        $country_stats = $agg_cached['country_stats'];
+        $top_asns      = $agg_cached['top_asns'];
+        $top_uris      = $agg_cached['top_uris'];
+    } else {
+        $total_vis     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}` WHERE 1=1{$extra_where}" );
+        $unique_vis    = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT ip_address) FROM `{$table}` WHERE 1=1{$extra_where}" );
+        $country_stats = function_exists( 'bap_get_visits_country_breakdown' ) ? bap_get_visits_country_breakdown( $table, $extra_where ) : [];
+        $top_asns      = $wpdb->get_results( "SELECT asn, COUNT(*) AS total FROM `{$table}` WHERE asn != ''{$extra_where} GROUP BY asn ORDER BY total DESC LIMIT 5" );
+        $top_uris      = $wpdb->get_results( "SELECT request_uri, COUNT(*) AS total FROM `{$table}` WHERE request_uri != ''{$extra_where} GROUP BY request_uri ORDER BY total DESC LIMIT 5" );
+        if ( 'all' === $range ) {
+            set_transient( $agg_cache_key, compact( 'total_vis', 'unique_vis', 'country_stats', 'top_asns', 'top_uris' ), 5 * MINUTE_IN_SECONDS );
+        }
+    }
 
     $where  = [ '1=1' ];
     $params = [];
     if ( '' !== $date_where ) {
         $where[] = preg_replace( '/^\s*AND\s+/i', '', $date_where );
+    }
+    if ( '' !== $net_where ) {
+        $where[] = preg_replace( '/^\s*AND\s+/i', '', $net_where );
     }
     if ( $hide_seo_q ) {
         $where[] = "user_agent NOT REGEXP 'Googlebot|Bingbot|DuckDuckBot|Applebot|Baiduspider|YandexBot'";
