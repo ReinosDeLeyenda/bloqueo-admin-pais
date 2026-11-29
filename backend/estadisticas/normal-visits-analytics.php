@@ -434,3 +434,13 @@ function bap_is_ip_datacenter_or_cloud( $ip, $asn = '' ) {
     }
     return bap_is_datacenter_asn( $asn );
 }
+function bap_is_datacenter_asn( $asn ) {
+    $asn_s = trim( (string) $asn );
+    if ( '' === $asn_s || 'N/D' === $asn_s || 'Independent Analytics' === $asn_s ) {
+        return false;
+    }
+    if ( preg_match( '/Telefonica|Telefónica|Movistar|Vodafone|Orange|Digi|Masmovil|MásMóvil|Jazztel|Yoigo|Euskaltel|R Cable|Telecable|Adamo|Finetwork|Pepephone|Lowi|Simyo|Comcast|Charter|Spectrum|AT&T|Verizon|T-Mobile|Cox|CenturyLink|Frontier|Optimum|Rogers|Bell Canada|Telus|Shaw|Virgin Media|British Telecom|Sky UK|TalkTalk|Deutsche Telekom|SFR|Bouygues|Free SAS|Proxad|Telecom Italia|Fastweb|Wind Tre|Iliad|Swisscom|KPN|Ziggo|Telenet|Proximus|MEO|NOS|Claro|Telmex|Uninet|Izzi|Totalplay|Megacable|Telecentro|Fibertel|Personal|VTR|Entel|Tigo|UNE|ETB|Cantv|Antel|Vivo|TIM Brasil|Turk Telekom|Turkcell|Maroc Telecom|Inwi|Etisalat|STC|NTT|KDDI|SoftBank|KT Corp|SK Broadband|LG Uplus|Chunghwa|Singtel|Telstra|Optus|Broadband|Cable|Mobile|Wireless|ADSL|FTTH|Consumer/i', $asn_s ) ) {
+        return false;
+    }
+    return (bool) preg_match( '/Amazon|AWS|Hetzner|DigitalOcean|OVH|Google|Microsoft|Azure|Cloudflare|Linode|Akamai|Vultr|Choopa|Leaseweb|Contabo|Scaleway|Online SAS|Babbar|Facebook|Meta Platforms|ByteDance|Alibaba|Tencent|Oracle|Fast Zone|M247|Datacamp|CDN77|HostRoyale|TECHOFF|TechTies|Censys|Shodan|BinaryEdge|Stretchoid|Hostinger|IONOS|GoDaddy|Namecheap|Kimsufi|SoYouStart|Cogent|Hurricane Electric|PacketHub|Stark Industries|Selectel|TimeWeb|Beget|Aeza|Melbicom|VDSina|Netcup|Strato|InterServer|BuyVM|Frantech|Psychz|QuadraNet|ReliableSite|Serverius|WorldStream|Zenlayer|G-Core|Kamatera|UpCloud|Aruba|Rackspace|SoftLayer|IBM|Salesforce|Fastly|Bunny|Imperva|Incapsula|Sucuri|Zscaler|NordVPN|ExpressVPN|Proton|Mullvad|Surfshark|CyberGhost|IPVanish|Windscribe|SRV|Hosting|Datacenter|Data Center|Cloud|Server|VPS|Colocation|Dedicated|Pvt Ltd|Limited/i', $asn_s );
+}
