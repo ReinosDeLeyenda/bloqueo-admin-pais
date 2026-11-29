@@ -307,11 +307,15 @@ add_action( 'wp_ajax_bap_import_visits_step', function() {
     if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'bap_visits_action', 'nonce', false ) ) {
         wp_send_json_error( 'No autorizado.' );
     }
+    if ( function_exists( 'set_time_limit' ) ) {
+        @set_time_limit( 180 );
+    }
     $source  = sanitize_key( $_POST['source'] ?? '' );
     $offset  = max( 0, (int) ( $_POST['offset'] ?? 0 ) );
     $last_id = max( 0, (int) ( $_POST['last_id'] ?? 0 ) );
     $prev_i  = max( 0, (int) ( $_POST['prev_imported'] ?? 0 ) );
     $total   = max( 0, (int) ( $_POST['known_total'] ?? 0 ) );
+    $limit   = max( 500, min( 50000, (int) ( $_POST['batch_size'] ?? 10000 ) ) );
 
     if ( ! empty( $_POST['reset'] ) ) {
         bap_clear_visits_import_state();
@@ -322,8 +326,8 @@ add_action( 'wp_ajax_bap_import_visits_step', function() {
     }
 
     $res = ( 'newstatpress' === $source )
-        ? bap_import_newstatpress_batch( $offset, 2500, $last_id, $prev_i, $total )
-        : bap_import_iawp_batch( $offset, 2500, $prev_i, $total );
+        ? bap_import_newstatpress_batch( $offset, $limit, $last_id, $prev_i, $total )
+        : bap_import_iawp_batch( $offset, $limit, $prev_i, $total );
 
     if ( is_wp_error( $res ) ) {
         wp_send_json_error( $res->get_error_message() );
@@ -353,17 +357,10 @@ add_action( 'wp_ajax_bap_autodetect_nsp_resume', function() {
         wp_send_json_error( 'No se encontró la tabla de NewStatPress.' );
     }
 
-    $max_dst_id = (int) $wpdb->get_var( "SELECT MAX(id) FROM `{$dst}`" );
-    if ( $max_dst_id <= 0 ) {
+    $already = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$dst}`" );
+    if ( $already <= 0 ) {
         wp_send_json_error( 'No hay registros previos en ' . $dst . ' para reanudar.' );
     }
-
-    $last_row = $wpdb->get_row(
-        $wpdb->prepare( "SELECT created_at, ip_address, request_uri FROM `{$dst}` WHERE id = %d", $max_dst_id ),
-        ARRAY_A
-    );
-    $max_dt  = (string) ( $last_row['created_at'] ?? '' );
-    $already = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$dst}`" );
 
     $tbl_status = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $src ), ARRAY_A );
     $approx_tot = (int) ( $tbl_status['Rows'] ?? 0 );
@@ -373,17 +370,18 @@ add_action( 'wp_ajax_bap_autodetect_nsp_resume', function() {
     $has_id  = is_array( $cols ) && in_array( 'id', $cols, true );
     $last_id = 0;
 
-    if ( $has_id && '' !== $max_dt ) {
-        $d_ymd = str_replace( '-', '', substr( $max_dt, 0, 10 ) );
-        $t_hms = substr( $max_dt, 11, 8 );
-        $last_id = (int) $wpdb->get_var(
+    if ( $has_id ) {
+        $skip_offset = max( 0, $already - 1 );
+        $last_id     = (int) $wpdb->get_var(
             $wpdb->prepare(
-                "SELECT MAX(id) FROM `{$src}` WHERE date < %s OR (date = %s AND time <= %s)",
-                $d_ymd,
-                $d_ymd,
-                $t_hms
+                "SELECT id FROM `{$src}` WHERE (spider IS NULL OR spider = '') ORDER BY id ASC LIMIT 1 OFFSET %d",
+                $skip_offset
             )
         );
+    }
+
+    if ( $has_id && $last_id <= 0 ) {
+        wp_send_json_error( 'La importación ya había alcanzado el final de NewStatPress (' . number_format_i18n( $already ) . ' registros).' );
     }
 
     bap_save_visits_import_state( 'newstatpress', $already, $last_id, $already, max( $total, $already ) );

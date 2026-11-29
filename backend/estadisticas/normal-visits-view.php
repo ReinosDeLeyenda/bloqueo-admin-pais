@@ -11,6 +11,15 @@ echo wp_kses_post( $notice );
         <button type="submit" name="bap_toggle_visits_tracking" class="button button-primary">Guardar</button>
         <button type="submit" name="bap_export_visits_csv" class="button button-secondary">Exportar CSV</button>
         <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary">Reclasificar historial (DB local)</button>
+        <label style="font-size:12px;">Lote:
+            <select id="bap-import-batch-size" style="font-weight:600;">
+                <option value="2500">2.500 / lote</option>
+                <option value="5000">5.000 / lote</option>
+                <option value="10000" selected>10.000 / lote (Dedicado)</option>
+                <option value="25000">25.000 / lote (Rápido)</option>
+                <option value="50000">50.000 / lote (Máximo)</option>
+            </select>
+        </label>
         <?php if ( function_exists( 'bap_find_newstatpress_table' ) && '' !== bap_find_newstatpress_table() ) : ?>
             <button type="button" class="button button-secondary bap-ajax-import-visits" data-source="newstatpress" data-label="NewStatPress">Importar de NewStatPress</button>
             <?php if ( ! is_array( $pending_imp ) && $any_rows_cnt > 0 ) : ?>

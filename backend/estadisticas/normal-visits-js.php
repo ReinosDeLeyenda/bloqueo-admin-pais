@@ -26,6 +26,8 @@ document.addEventListener("DOMContentLoaded", function() {
             fd.append("last_id", lastId);
             fd.append("prev_imported", totalImported);
             fd.append("known_total", curTotal);
+            var bSel = document.getElementById("bap-import-batch-size");
+            fd.append("batch_size", bSel ? bSel.value : "10000");
             if (firstCall && isReset) fd.append("reset", "1");
 
             fetch(ajaxurl, { method: "POST", body: fd, credentials: "same-origin" })
