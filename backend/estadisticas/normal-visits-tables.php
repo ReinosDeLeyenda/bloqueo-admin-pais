@@ -66,11 +66,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
                     $uniq   = (int) ( $cs['unique_ips'] ?? 0 );
                     $share  = round( ( $cnt / $total_vis ) * 100, 1 );
                     $bar_w  = max( 3, min( 100, $share ) );
-                    $label  = function_exists( 'bap_format_visit_country_name' ) ? bap_format_visit_country_name( $cc_raw, true ) : esc_html( $cc_raw );
+                    $label  = function_exists( 'bap_format_visit_country_name' ) ? bap_format_visit_country_name( $cc_raw ) : $cc_raw;
                     $f_link = add_query_arg( [ 'v_range' => $range, 'v_net' => $net_filter, 'v_q' => $cc_raw ], $sub_url );
                 ?>
                     <tr>
-                        <td><a href="<?php echo esc_url( $f_link ); ?>" style="text-decoration:none;font-weight:600;display:inline-flex;align-items:center;"><?php echo wp_kses_post( $label ); ?></a></td>
+                        <td><a href="<?php echo esc_url( $f_link ); ?>" style="text-decoration:none;font-weight:600;"><?php echo esc_html( $label ); ?></a></td>
                         <td><strong><?php echo number_format_i18n( $cnt ); ?></strong></td>
                         <td><?php echo number_format_i18n( $uniq ); ?></td>
                         <td><strong><?php echo esc_html( $share ); ?>%</strong></td>

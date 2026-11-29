@@ -414,12 +414,16 @@ function bap_get_visits_country_breakdown( $table, $extra_where ) {
     return is_array( $rows ) ? $rows : [];
 }
 
-function bap_format_visit_country_name( $iso, $as_html = false ) {
+function bap_format_visit_country_name( $iso ) {
     $iso = strtoupper( trim( (string) $iso ) );
     if ( ! preg_match( '/^[A-Z]{2}$/', $iso ) ) {
-        $lbl = '' !== $iso ? $iso : 'Desconocido';
-        return $as_html ? esc_html( $lbl ) : $lbl;
+        return '' !== $iso ? $iso : 'Desconocido';
     }
+    $c1   = ord( substr( $iso, 0, 1 ) );
+    $c2   = ord( substr( $iso, 1, 1 ) );
+    $flag = function_exists( 'mb_chr' )
+        ? mb_chr( 127397 + $c1, 'UTF-8' ) . mb_chr( 127397 + $c2, 'UTF-8' )
+        : '';
     $name = $iso;
     if ( class_exists( 'Locale' ) ) {
         $loc = Locale::getDisplayRegion( '-' . $iso, 'es' );
@@ -427,14 +431,5 @@ function bap_format_visit_country_name( $iso, $as_html = false ) {
             $name = mb_convert_case( $loc, MB_CASE_TITLE, 'UTF-8' );
         }
     }
-    if ( $as_html ) {
-        $low     = strtolower( $iso );
-        $flag_fn = 'https://flagcdn.com' . $low . '.png';
-        return '<img src="' . esc_url( $flag_fn ) . '" width="20" height="15" alt="' . esc_attr( $iso ) . '" style="vertical-align:-2px;margin-right:7px;border-radius:2px;box-shadow:0 0 1px rgba(0,0,0,0.4);" loading="lazy" />'
-             . esc_html( $name . ' (' . $iso . ')' );
-    }
-    $flag = function_exists( 'mb_chr' )
-        ? mb_chr( 127397 + ord( $iso[0] ), 'UTF-8' ) . mb_chr( 127397 + ord( $iso[1] ), 'UTF-8' )
-        : '';
     return trim( $flag . ' ' . $name . ' (' . $iso . ')' );
 }
