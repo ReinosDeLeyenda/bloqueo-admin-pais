@@ -205,7 +205,7 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
     $unique_vis = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT ip_address) FROM `{$table}` WHERE 1=1{$extra_where}" );
     $vis_24h    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE created_at >= %s{$seo_where}{$net_where}", $since_24h ) );
 
-    $top_countries = $wpdb->get_results( "SELECT country_code, COUNT(*) AS total FROM `{$table}` WHERE 1=1{$extra_where} GROUP BY country_code ORDER BY total DESC LIMIT 5" );
+    $country_stats = function_exists( 'bap_get_visits_country_breakdown' ) ? bap_get_visits_country_breakdown( $table, $extra_where ) : [];
     $top_asns      = $wpdb->get_results( "SELECT asn, COUNT(*) AS total FROM `{$table}` WHERE asn != ''{$extra_where} GROUP BY asn ORDER BY total DESC LIMIT 5" );
     $top_uris      = $wpdb->get_results( "SELECT request_uri, COUNT(*) AS total FROM `{$table}` WHERE request_uri != ''{$extra_where} GROUP BY request_uri ORDER BY total DESC LIMIT 5" );
 
@@ -398,7 +398,7 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
     <style>
     .bap-vis-hero-grid { display: grid; grid-template-columns: 260px minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin: 16px 0; align-items: stretch; }
     .bap-vis-hero-grid .card { min-width: 0 !important; max-width: none !important; width: auto !important; box-sizing: border-box; }
-    .bap-vis-top3-grid { display: grid; grid-template-columns: 135px minmax(260px, 0.85fr) minmax(0, 1.45fr); gap: 16px; margin: 0 0 18px 0; align-items: stretch; }
+    .bap-vis-top3-grid { display: grid; grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.4fr); gap: 16px; margin: 0 0 18px 0; align-items: stretch; }
     .bap-vis-top3-grid .card { min-width: 0 !important; max-width: none !important; width: auto !important; margin: 0 !important; box-sizing: border-box; }
     @media (max-width: 1150px) {
         .bap-vis-hero-grid { grid-template-columns: 1fr; }
@@ -443,20 +443,6 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
 
     <div class="bap-vis-top3-grid">
         <div class="card" style="padding:14px 16px;">
-            <h3 style="margin:0 0 10px 0;font-size:14px;">Top Países</h3>
-            <?php if ( empty( $top_countries ) ) : ?><p class="description">Sin datos.</p><?php else : ?>
-                <ul style="margin:0;padding:0;list-style:none;">
-                    <?php foreach ( $top_countries as $tc ) : ?>
-                        <li style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:12px;">
-                            <strong><?php echo esc_html( $tc->country_code ); ?></strong>
-                            <span><?php echo number_format_i18n( (int) $tc->total ); ?></span>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
-        </div>
-
-        <div class="card" style="padding:14px 16px;">
             <h3 style="margin:0 0 10px 0;font-size:14px;">Top ASNs / Operadores</h3>
             <?php if ( empty( $top_asns ) ) : ?><p class="description">Sin datos.</p><?php else : ?>
                 <ul style="margin:0;padding:0;list-style:none;">
@@ -481,6 +467,61 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
                 </ul>
             <?php endif; ?>
         </div>
+    </div>
+
+    <div class="card" style="padding:16px 18px;margin:0 0 18px 0;max-width:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+            <h3 style="margin:0;font-size:15px;">Estadisticas de Visitas por Pais (Top 15)</h3>
+            <span style="font-size:12px;color:#8c8f94;">Total paises mostrados: <strong><?php echo count( $country_stats ); ?></strong></span>
+        </div>
+        <?php if ( empty( $country_stats ) || $total_vis <= 0 ) : ?>
+            <p class="description">Sin datos de paises para el filtro seleccionado.</p>
+        <?php else :
+            $c_palette = [ '#00a32a', '#2271b1', '#38bdf8', '#d97706', '#8b5cf6', '#10b981' ];
+            $sub_url   = admin_url( 'admin.php?page=bap-admin-estadisticas&subtab=' . ( 'dc' === $default_net ? 'bots' : 'visitas' ) );
+        ?>
+            <div style="overflow-x:auto;">
+                <table class="widefat striped">
+                    <thead>
+                        <tr>
+                            <th style="width:240px;">Pais</th>
+                            <th style="width:110px;">Visitas</th>
+                            <th style="width:110px;">IPs Unicas</th>
+                            <th style="width:90px;">Cuota</th>
+                            <th>Distribucion</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ( $country_stats as $idx => $cs ) :
+                            $cc_raw = (string) ( $cs['country_code'] ?? '' );
+                            $cnt    = (int) ( $cs['total'] ?? 0 );
+                            $uniq   = (int) ( $cs['unique_ips'] ?? 0 );
+                            $share  = round( ( $cnt / $total_vis ) * 100, 1 );
+                            $bar_w  = max( 3, min( 100, $share ) );
+                            $color  = $c_palette[ $idx % count( $c_palette ) ];
+                            $label  = function_exists( 'bap_format_visit_country_name' ) ? bap_format_visit_country_name( $cc_raw ) : $cc_raw;
+                            $f_link = add_query_arg( [ 'v_range' => $range, 'v_net' => $net_filter, 'v_q' => $cc_raw ], $sub_url );
+                        ?>
+                            <tr>
+                                <td>
+                                    <a href="<?php echo esc_url( $f_link ); ?>" style="text-decoration:none;font-weight:600;" title="Filtrar visitas de este pais">
+                                        <?php echo esc_html( $label ); ?>
+                                    </a>
+                                </td>
+                                <td><strong><?php echo number_format_i18n( $cnt ); ?></strong></td>
+                                <td><?php echo number_format_i18n( $uniq ); ?></td>
+                                <td><strong><?php echo esc_html( $share ); ?>%</strong></td>
+                                <td>
+                                    <div style="width:100%;height:9px;background:#e5e7eb;border-radius:4px;overflow:hidden;">
+                                        <div style="width:<?php echo esc_attr( $bar_w ); ?>%;height:100%;background:<?php echo esc_attr( $color ); ?>;border-radius:4px;"></div>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
     </div>
 
     <?php bap_render_visits_analytics_cards( $analytics_data ); ?>

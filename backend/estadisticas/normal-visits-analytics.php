@@ -399,3 +399,35 @@ function bap_is_ip_datacenter_or_cloud( $ip, $asn = '' ) {
 function bap_is_datacenter_asn( $asn ) {
     return bap_is_ip_datacenter_or_cloud( '', $asn );
 }
+
+function bap_get_visits_country_breakdown( $table, $extra_where ) {
+    global $wpdb;
+    $rows = $wpdb->get_results(
+        "SELECT country_code, COUNT(*) AS total, COUNT(DISTINCT ip_address) AS unique_ips
+         FROM `{$table}`
+         WHERE 1=1{$extra_where}
+         GROUP BY country_code
+         ORDER BY total DESC
+         LIMIT 15",
+        ARRAY_A
+    );
+    return is_array( $rows ) ? $rows : [];
+}
+
+function bap_format_visit_country_name( $iso ) {
+    $iso = strtoupper( trim( (string) $iso ) );
+    if ( ! preg_match( '/^[A-Z]{2}$/', $iso ) ) {
+        return '' !== $iso ? $iso : 'Desconocido';
+    }
+    $flag = function_exists( 'mb_chr' )
+        ? mb_chr( 127397 + ord( $iso[0] ), 'UTF-8' ) . mb_chr( 127397 + ord( $iso[1] ), 'UTF-8' )
+        : '';
+    $name = $iso;
+    if ( class_exists( 'Locale' ) ) {
+        $loc = Locale::getDisplayRegion( '-' . $iso, 'es' );
+        if ( is_string( $loc ) && '' !== $loc ) {
+            $name = mb_convert_case( $loc, MB_CASE_TITLE, 'UTF-8' );
+        }
+    }
+    return trim( $flag . ' ' . $name . ' (' . $iso . ')' );
+}
