@@ -173,8 +173,14 @@ function bap_get_abuseipdb_score( $ip, $allow_live_api = true ) {
         }
 
         if ( 429 === $code ) {
-            set_transient( 'bap_abuse_cd_' . $k_hash, '1', $secs_to_midnight );
-            bap_record_abuseipdb_stat( 'exhausted_event', $k_hash );
+            $rem_hdr = wp_remote_retrieve_header( $res, 'x-ratelimit-remaining' );
+            $ret_hdr = (int) wp_remote_retrieve_header( $res, 'retry-after' );
+            if ( '' !== (string) $rem_hdr && 0 === (int) $rem_hdr ) {
+                set_transient( 'bap_abuse_cd_' . $k_hash, '1', $secs_to_midnight );
+                bap_record_abuseipdb_stat( 'exhausted_event', $k_hash );
+            } else {
+                set_transient( 'bap_abuse_cd_' . $k_hash, '1', max( 60, min( 600, $ret_hdr ?: 120 ) ) );
+            }
             continue;
         }
     }

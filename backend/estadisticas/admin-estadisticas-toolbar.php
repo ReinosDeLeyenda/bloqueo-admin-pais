@@ -18,9 +18,11 @@ function bap_render_estadisticas_summary_cards( $total_blocks, $top_countries, $
         $daily_cap  = $key_count * 1000;
         $used_cnt   = (int) ( $ab_stats['used'] ?? 0 );
         $exh_cnt    = count( (array) ( $ab_stats['exhausted'] ?? [] ) );
-        $is_exhaust = ( $exh_cnt >= $key_count || $used_cnt >= $daily_cap );
-        $pct_used   = min( 100, round( ( $used_cnt / $daily_cap ) * 100, 1 ) );
-        $num_color  = $is_exhaust ? '#d63638' : ( $pct_used >= 75 ? '#dba617' : '#00a32a' );
+        $is_exhaust   = ( $used_cnt >= $daily_cap );
+        $is_paused_rl = ( ! $is_exhaust && $exh_cnt >= $key_count );
+        $pct_used     = min( 100, round( ( $used_cnt / $daily_cap ) * 100, 1 ) );
+        $num_color    = $is_exhaust ? '#d63638' : ( ( $is_paused_rl || $pct_used >= 75 ) ? '#dba617' : '#00a32a' );
+        $status_lbl   = $is_exhaust ? 'AGOTADO (00:00 UTC)' : ( $is_paused_rl ? 'En pausa (HTTP 429 · ' . $pct_used . '%)' : $pct_used . '% usado' );
     }
     $api_border = $is_exhaust ? 'border:2px solid #d63638 !important;background-color:rgba(214,54,56,0.12) !important;' : '';
     $cfg_url    = admin_url( 'admin.php?page=bap-admin-db&subtab=configuracion' );
@@ -40,7 +42,7 @@ function bap_render_estadisticas_summary_cards( $total_blocks, $top_countries, $
 <p style="font-size:24px;font-weight:bold;color:#38bdf8;margin:0;line-height:1.1;"><?php echo number_format_i18n( $blocks_24h ); ?></p></div></div>
 <div class="card" style="padding:11px 14px;<?php echo esc_attr( $api_border ); ?>">
 <h3 style="margin:0 0 4px 0;font-size:13px;">Cupo API AbuseIPDB</h3>
-<?php if ( $key_count > 0 ) : ?><p style="margin:0;font-size:14px;font-weight:bold;color:<?php echo esc_attr( $num_color ); ?>;"><?php echo number_format_i18n( $used_cnt ); ?> <span style="font-size:12px;font-weight:normal;color:#8c8f94;">/ <?php echo number_format_i18n( $daily_cap ); ?> &middot; <?php echo $is_exhaust ? 'AGOTADO (00:00 UTC)' : esc_html( $pct_used . '% usado' ); ?></span></p>
+<?php if ( $key_count > 0 ) : ?><p style="margin:0;font-size:14px;font-weight:bold;color:<?php echo esc_attr( $num_color ); ?>;"><?php echo number_format_i18n( $used_cnt ); ?> <span style="font-size:12px;font-weight:normal;color:#8c8f94;">/ <?php echo number_format_i18n( $daily_cap ); ?> &middot; <?php echo esc_html( $status_lbl ); ?></span></p>
 <?php else : ?><p style="margin:0;font-size:12px;color:#8c8f94;">Espejo local activo</p><?php endif; ?></div></div>
 <div class="card" style="padding:14px;text-align:left;"><h3 style="margin:0 0 10px 0;">Top Paises</h3>
 <?php if ( empty( $top_countries ) ) : ?><p>Sin datos.</p><?php else : ?><ul style="margin:0;padding:0;list-style:none;"><?php foreach ( $top_countries as $tc ) : ?><li style="margin-bottom:4px;"><strong><?php echo esc_html( $tc->country_code ); ?></strong>: <?php echo (int) $tc->total; ?></li><?php endforeach; ?></ul><?php endif; ?></div>
