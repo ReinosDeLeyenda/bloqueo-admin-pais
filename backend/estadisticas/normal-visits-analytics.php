@@ -9,7 +9,6 @@ function bap_parse_visit_ua_info( $ua ) {
         return [ 'device' => 'Desconocido', 'browser' => 'Desconocido', 'os' => 'Desconocido' ];
     }
 
-    // Dispositivo
     if ( preg_match( '/ipad|tablet|playbook|silk|(android(?!.*mobi))/i', $ua_s ) ) {
         $device = 'Tablet';
     } elseif ( preg_match( '/mobile|iphone|ipod|android.*mobi|windows phone|blackberry/i', $ua_s ) ) {
@@ -18,7 +17,6 @@ function bap_parse_visit_ua_info( $ua ) {
         $device = 'Escritorio';
     }
 
-    // Navegador
     if ( preg_match( '/Edg\//i', $ua_s ) ) {
         $browser = 'Edge';
     } elseif ( preg_match( '/OPR\/|Opera/i', $ua_s ) ) {
@@ -33,7 +31,6 @@ function bap_parse_visit_ua_info( $ua ) {
         $browser = 'Otros';
     }
 
-    // Sistema Operativo
     if ( preg_match( '/Windows NT/i', $ua_s ) ) {
         $os = 'Windows';
     } elseif ( preg_match( '/Android/i', $ua_s ) ) {
@@ -72,7 +69,7 @@ function bap_classify_visit_referer( $referer, $site_host ) {
 
 function bap_build_visits_analytics_breakdown( $table, $where_sql, array $params ) {
     global $wpdb;
-    $sql  = "SELECT request_uri, referer, user_agent FROM `{$table}` {$where_sql} ORDER BY id DESC LIMIT 3000";
+    $sql  = "SELECT asn, request_uri, referer, user_agent FROM `{$table}` {$where_sql} ORDER BY id DESC LIMIT 3000";
     $rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A ) : $wpdb->get_results( $sql, ARRAY_A );
 
     $site_host = preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) );
@@ -125,6 +122,45 @@ function bap_build_visits_analytics_breakdown( $table, $where_sql, array $params
         'oses'     => array_slice( $oses, 0, 5, true ),
     ];
 }
+
+function bap_calculate_visits_session_metrics( $table, $where_sql, array $params ) {
+    global $wpdb;
+    $sql  = "SELECT ip_address, UNIX_TIMESTAMP(created_at) AS ts FROM `{$table}` {$where_sql} ORDER BY ip_address ASC, created_at ASC LIMIT 25000";
+    $rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A ) : $wpdb->get_results( $sql, ARRAY_A );
+
+    if ( empty( $rows ) ) {
+        return [ 'sessions' => 0, 'pages_per_session' => 0.0, 'bounce_rate' => 0.0 ];
+    }
+
+    $sessions = 0; $bounces = 0; $total_pages = 0; $prev_ip = ''; $prev_ts = 0; $cur_pages = 0;
+    foreach ( $rows as $r ) {
+        $ip = (string) ( $r['ip_address'] ?? '' );
+        $ts = (int) ( $r['ts'] ?? 0 );
+        if ( $ip !== $prev_ip || ( $ts - $prev_ts ) > 1800 ) {
+            if ( $cur_pages > 0 ) {
+                $sessions++;
+                $total_pages += $cur_pages;
+                if ( 1 === $cur_pages ) { $bounces++; }
+            }
+            $cur_pages = 1;
+        } else {
+            $cur_pages++;
+        }
+        $prev_ip = $ip;
+        $prev_ts = $ts;
+    }
+    if ( $cur_pages > 0 ) {
+        $sessions++;
+        $total_pages += $cur_pages;
+        if ( 1 === $cur_pages ) { $bounces++; }
+    }
+
+    return [
+        'sessions'          => $sessions,
+        'pages_per_session' => $sessions > 0 ? round( $total_pages / $sessions, 2 ) : 0.0,
+        'bounce_rate'       => $sessions > 0 ? round( ( $bounces / $sessions ) * 100, 1 ) : 0.0,
+    ];
+}
 function bap_render_visits_mini_bar_card( $title, array $items, $total, $empty_msg, $palette ) {
     ?>
     <div class="card" style="flex:1;min-width:260px;margin:0;padding:15px 18px;">
@@ -165,7 +201,6 @@ function bap_render_visits_analytics_cards( array $data ) {
         <?php bap_render_visits_mini_bar_card( 'Dominios Referer (Top 5)', $data['domains'], $tot, 'Aún no hay visitas desde enlaces externos.', $p1 ); ?>
         <?php bap_render_visits_mini_bar_card( 'Campañas UTM (Top 5)', $data['utms'], $tot, 'Sin parámetros ?utm_source= detectados.', $p1 ); ?>
     </div>
-
     <div style="display:flex;gap:16px;margin:0 0 20px 0;flex-wrap:wrap;">
         <?php bap_render_visits_mini_bar_card( 'Dispositivos', $data['devices'], $tot, 'Sin datos de dispositivos.', $p2 ); ?>
         <?php bap_render_visits_mini_bar_card( 'Navegadores', $data['browsers'], $tot, 'Sin datos de navegadores.', $p2 ); ?>
@@ -173,74 +208,14 @@ function bap_render_visits_analytics_cards( array $data ) {
     </div>
     <?php
 }
-function bap_calculate_visits_session_metrics( $table, $where_sql, array $params ) {
-    global $wpdb;
-    $sql  = "SELECT ip_address, UNIX_TIMESTAMP(created_at) AS ts FROM `{$table}` {$where_sql} ORDER BY ip_address ASC, created_at ASC LIMIT 25000";
-    $rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A ) : $wpdb->get_results( $sql, ARRAY_A );
-
-    if ( empty( $rows ) ) {
-        return [ 'sessions' => 0, 'pages_per_session' => 0.0, 'bounce_rate' => 0.0 ];
-    }
-
-    $sessions       = 0;
-    $bounces        = 0;
-    $total_pages    = 0;
-    $prev_ip        = '';
-    $prev_ts        = 0;
-    $cur_sess_pages = 0;
-
-    foreach ( $rows as $r ) {
-        $ip = (string) ( $r['ip_address'] ?? '' );
-        $ts = (int) ( $r['ts'] ?? 0 );
-
-        if ( $ip !== $prev_ip || ( $ts - $prev_ts ) > 1800 ) {
-            if ( $cur_sess_pages > 0 ) {
-                $sessions++;
-                $total_pages += $cur_sess_pages;
-                if ( 1 === $cur_sess_pages ) {
-                    $bounces++;
-                }
-            }
-            $cur_sess_pages = 1;
-        } else {
-            $cur_sess_pages++;
-        }
-
-        $prev_ip = $ip;
-        $prev_ts = $ts;
-    }
-
-    if ( $cur_sess_pages > 0 ) {
-        $sessions++;
-        $total_pages += $cur_sess_pages;
-        if ( 1 === $cur_sess_pages ) {
-            $bounces++;
-        }
-    }
-
-    return [
-        'sessions'          => $sessions,
-        'pages_per_session' => $sessions > 0 ? round( $total_pages / $sessions, 2 ) : 0.0,
-        'bounce_rate'       => $sessions > 0 ? round( ( $bounces / $sessions ) * 100, 1 ) : 0.0,
-    ];
-}
 function bap_render_visits_compact_charts( $table, $extra_where ) {
     global $wpdb;
-
-    // 1. Datos 14 días
     $since = gmdate( 'Y-m-d 00:00:00', strtotime( '-13 days' ) );
-    $rows  = $wpdb->get_results(
-        $wpdb->prepare(
-            "SELECT DATE(created_at) AS day, COUNT(*) AS total FROM `{$table}` WHERE created_at >= %s{$extra_where} GROUP BY DATE(created_at) ORDER BY day ASC",
-            $since
-        ),
-        ARRAY_A
-    );
+    $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT DATE(created_at) AS day, COUNT(*) AS total FROM `{$table}` WHERE created_at >= %s{$extra_where} GROUP BY DATE(created_at) ORDER BY day ASC", $since ), ARRAY_A );
     $by_day = [];
     foreach ( (array) $rows as $r ) { $by_day[ $r['day'] ] = (int) $r['total']; }
 
-    $days    = [];
-    $max_day = 1;
+    $days = []; $max_day = 1;
     for ( $i = 13; $i >= 0; $i-- ) {
         $d   = gmdate( 'Y-m-d', strtotime( "-{$i} days" ) );
         $cnt = $by_day[ $d ] ?? 0;
@@ -248,7 +223,6 @@ function bap_render_visits_compact_charts( $table, $extra_where ) {
         $days[] = [ 'date' => $d, 'label' => gmdate( 'd/m', strtotime( $d ) ), 'count' => $cnt ];
     }
 
-    // 2. Datos por hora
     $h_rows = $wpdb->get_results( "SELECT HOUR(created_at) AS hr, COUNT(*) AS total FROM `{$table}` WHERE 1=1{$extra_where} GROUP BY HOUR(created_at)", ARRAY_A );
     $hours  = array_fill( 0, 24, 0 );
     foreach ( (array) $h_rows as $hr ) {
@@ -279,9 +253,7 @@ function bap_render_visits_compact_charts( $table, $extra_where ) {
                 $bg  = $item['count'] > 0 ? '#2271b1' : '#3c434a';
             ?>
                 <div style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;" title="<?php echo esc_attr( $item['date'] . ': ' . $item['count'] . ' visitas' ); ?>">
-                    <?php if ( $item['count'] > 0 ) : ?>
-                        <span style="font-size:9px;color:#cbd5e1;margin-bottom:2px;font-weight:700;"><?php echo (int) $item['count']; ?></span>
-                    <?php endif; ?>
+                    <?php if ( $item['count'] > 0 ) : ?><span style="font-size:9px;color:#cbd5e1;margin-bottom:2px;font-weight:700;"><?php echo (int) $item['count']; ?></span><?php endif; ?>
                     <div style="width:100%;max-width:22px;height:<?php echo (int) $pct; ?>%;background:<?php echo esc_attr( $bg ); ?>;border-radius:3px 3px 0 0;"></div>
                 </div>
             <?php endforeach; ?>
@@ -296,17 +268,10 @@ function bap_render_visits_compact_charts( $table, $extra_where ) {
     <div class="card" style="padding:14px 16px;margin:0;display:flex;flex-direction:column;justify-content:space-between;min-width:0;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
             <h3 style="margin:0;font-size:14px;">Distribución horaria (00:00 – 23:59)</h3>
-            <?php if ( max( $hours ) > 0 ) : ?>
-                <span style="font-size:11px;color:#8c8f94;">Punta: <strong style="color:#38bdf8;"><?php printf( '%02d:00h', (int) $peak_hr ); ?></strong> (<?php echo number_format_i18n( $hours[ $peak_hr ] ); ?>)</span>
-            <?php endif; ?>
+            <?php if ( max( $hours ) > 0 ) : ?><span style="font-size:11px;color:#8c8f94;">Punta: <strong style="color:#38bdf8;"><?php printf( '%02d:00h', (int) $peak_hr ); ?></strong> (<?php echo number_format_i18n( $hours[ $peak_hr ] ); ?>)</span><?php endif; ?>
         </div>
         <svg viewBox="0 0 <?php echo (int) $w; ?> <?php echo (int) $h_svg; ?>" style="width:100%;height:165px;display:block;overflow:visible;" xmlns="<?php echo esc_attr( $ns ); ?>">
-            <defs>
-                <linearGradient id="bapVisHourGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#00a32a" stop-opacity="0.35" />
-                    <stop offset="100%" stop-color="#00a32a" stop-opacity="0.02" />
-                </linearGradient>
-            </defs>
+            <defs><linearGradient id="bapVisHourGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00a32a" stop-opacity="0.35" /><stop offset="100%" stop-color="#00a32a" stop-opacity="0.02" /></linearGradient></defs>
             <line x1="<?php echo (int) $pad_x; ?>" y1="<?php echo (int) ( $pad_top + $plot_h ); ?>" x2="<?php echo (int) ( $pad_x + $plot_w ); ?>" y2="<?php echo (int) ( $pad_top + $plot_h ); ?>" stroke="#3c434a" stroke-width="1" />
             <line x1="<?php echo (int) $pad_x; ?>" y1="<?php echo (int) ( $pad_top + ( $plot_h / 2 ) ); ?>" x2="<?php echo (int) ( $pad_x + $plot_w ); ?>" y2="<?php echo (int) ( $pad_top + ( $plot_h / 2 ) ); ?>" stroke="#2c3338" stroke-dasharray="4 4" stroke-width="1" />
             <polygon points="<?php echo esc_attr( $area_pts ); ?>" fill="url(#bapVisHourGrad)" />
@@ -315,43 +280,31 @@ function bap_render_visits_compact_charts( $table, $extra_where ) {
                 <g>
                     <title><?php printf( '%02d:00h — %s visitas', (int) $c['h'], number_format_i18n( $c['cnt'] ) ); ?></title>
                     <circle cx="<?php echo esc_attr( $c['x'] ); ?>" cy="<?php echo esc_attr( $c['y'] ); ?>" r="3.2" fill="<?php echo $c['cnt'] === max( $hours ) && $c['cnt'] > 0 ? '#38bdf8' : '#4ade80'; ?>" stroke="#0f172a" stroke-width="1.2" />
-                    <?php if ( 0 === $c['h'] % 3 || 23 === $c['h'] ) : ?>
-                        <text x="<?php echo esc_attr( $c['x'] ); ?>" y="<?php echo (int) ( $h_svg - 3 ); ?>" text-anchor="middle" fill="#8c8f94" font-size="9.5" font-family="sans-serif"><?php printf( '%02dh', (int) $c['h'] ); ?></text>
-                    <?php endif; ?>
+                    <?php if ( 0 === $c['h'] % 3 || 23 === $c['h'] ) : ?><text x="<?php echo esc_attr( $c['x'] ); ?>" y="<?php echo (int) ( $h_svg - 3 ); ?>" text-anchor="middle" fill="#8c8f94" font-size="9.5" font-family="sans-serif"><?php printf( '%02dh', (int) $c['h'] ); ?></text><?php endif; ?>
                 </g>
             <?php endforeach; ?>
         </svg>
     </div>
     <?php
 }
-
 function bap_get_dc_cidrs_path() {
-    return function_exists( 'bap_get_geo_storage_path' )
-        ? bap_get_geo_storage_path( 'dc-cidrs.dat' )
-        : WP_CONTENT_DIR . '/uploads/bap-geo/dc-cidrs.dat';
+    return function_exists( 'bap_get_geo_storage_path' ) ? bap_get_geo_storage_path( 'dc-cidrs.dat' ) : WP_CONTENT_DIR . '/uploads/bap-geo/dc-cidrs.dat';
 }
 
 function bap_get_dc_asns_path() {
-    return function_exists( 'bap_get_geo_storage_path' )
-        ? bap_get_geo_storage_path( 'dc-asns.json' )
-        : WP_CONTENT_DIR . '/uploads/bap-geo/dc-asns.json';
+    return function_exists( 'bap_get_geo_storage_path' ) ? bap_get_geo_storage_path( 'dc-asns.json' ) : WP_CONTENT_DIR . '/uploads/bap-geo/dc-asns.json';
 }
 
 function bap_download_dc_cidrs_database() {
-    $gh_raw = 'https://' . implode( '.', [ 'raw', 'githubusercontent', 'com' ] ) . '/';
-
-    // 1. Descargar listas CIDR de Datacenters y VPNs
+    $gh_raw       = 'https://' . implode( '.', [ 'raw', 'githubusercontent', 'com' ] ) . '/';
     $cidr_sources = [
         $gh_raw . 'X4BNet/lists_vpn/main/output/datacenter/ipv4.txt',
         $gh_raw . 'X4BNet/lists_vpn/main/output/vpn/ipv4.txt',
         $gh_raw . 'jhassine/server-ip-addresses/master/data/datacenters.txt',
     ];
-
     $tmp_all = wp_tempnam( 'bap_dc_all' );
     $out_fh  = @fopen( $tmp_all, 'wb' );
-    if ( ! $out_fh ) {
-        return new WP_Error( 'dc_tmp', 'No se pudo crear archivo temporal.' );
-    }
+    if ( ! $out_fh ) { return new WP_Error( 'dc_tmp', 'No se pudo crear archivo temporal.' ); }
 
     $dl_ok = false;
     foreach ( $cidr_sources as $url ) {
@@ -360,9 +313,7 @@ function bap_download_dc_cidrs_database() {
         if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) && file_exists( $tmp_part ) ) {
             $in_fh = @fopen( $tmp_part, 'rb' );
             if ( $in_fh ) {
-                while ( ( $line = fgets( $in_fh ) ) !== false ) {
-                    fwrite( $out_fh, $line );
-                }
+                while ( ( $line = fgets( $in_fh ) ) !== false ) { fwrite( $out_fh, $line ); }
                 fclose( $in_fh );
                 $dl_ok = true;
             }
@@ -370,24 +321,12 @@ function bap_download_dc_cidrs_database() {
         @unlink( $tmp_part );
     }
     fclose( $out_fh );
+    if ( ! $dl_ok ) { @unlink( $tmp_all ); return new WP_Error( 'dc_dl_fail', 'No se pudieron descargar las listas CIDR.' ); }
 
-    if ( ! $dl_ok ) {
-        @unlink( $tmp_all );
-        return new WP_Error( 'dc_dl_fail', 'No se pudieron descargar las listas CIDR.' );
-    }
+    $count = function_exists( 'bap_parse_custom_db_to_stream' ) ? bap_parse_custom_db_to_stream( $tmp_all, bap_get_dc_cidrs_path() ) : 0;
+    @unlink( $tmp_all );
+    if ( is_wp_error( $count ) ) { return $count; }
 
-    $count = 0;
-    if ( function_exists( 'bap_parse_custom_db_to_stream' ) ) {
-        $count = bap_parse_custom_db_to_stream( $tmp_all, bap_get_dc_cidrs_path() );
-        @unlink( $tmp_all );
-        if ( is_wp_error( $count ) ) {
-            return $count;
-        }
-    } else {
-        @unlink( $tmp_all );
-    }
-
-    // 2. Descargar listas comunitarias de numeros ASN de Hosting / Cloud / Bots
     $asn_sources = [
         $gh_raw . 'brianhama/bad-asn-list/master/bad-asn-list.csv',
         $gh_raw . 'Umkus/asn-ip/master/asn-hosting.txt',
@@ -396,17 +335,14 @@ function bap_download_dc_cidrs_database() {
     foreach ( $asn_sources as $a_url ) {
         $a_res = wp_remote_get( $a_url, [ 'timeout' => 25 ] );
         if ( ! is_wp_error( $a_res ) && 200 === wp_remote_retrieve_response_code( $a_res ) ) {
-            $lines = preg_split( '/\r\n|\r|\n/', (string) wp_remote_retrieve_body( $a_res ) );
-            foreach ( $lines as $ln ) {
+            foreach ( preg_split( '/\r\n|\r|\n/', (string) wp_remote_retrieve_body( $a_res ) ) as $ln ) {
                 if ( preg_match( '/^(?:AS)?(\d{1,10})\b/i', trim( $ln ), $m ) ) {
                     $asn_map[ 'AS' . $m[1] ] = 1;
                 }
             }
         }
     }
-    if ( ! empty( $asn_map ) ) {
-        @file_put_contents( bap_get_dc_asns_path(), wp_json_encode( $asn_map ), LOCK_EX );
-    }
+    if ( ! empty( $asn_map ) ) { @file_put_contents( bap_get_dc_asns_path(), wp_json_encode( $asn_map ), LOCK_EX ); }
 
     update_option( 'bap_dc_cidrs_count', (int) $count, false );
     update_option( 'bap_dc_asns_count', count( $asn_map ), false );
@@ -417,34 +353,22 @@ function bap_download_dc_cidrs_database() {
 function bap_load_dc_asns_map() {
     static $map = null;
     if ( null === $map ) {
-        $path = bap_get_dc_asns_path();
-        $raw  = file_exists( $path ) ? json_decode( (string) @file_get_contents( $path ), true ) : [];
-        $map  = is_array( $raw ) ? $raw : [];
+        $raw = file_exists( bap_get_dc_asns_path() ) ? json_decode( (string) @file_get_contents( bap_get_dc_asns_path() ), true ) : [];
+        $map = is_array( $raw ) ? $raw : [];
     }
     return $map;
 }
 
 function bap_load_dc_cidr_buckets() {
     static $buckets = null;
-    if ( null !== $buckets ) {
-        return $buckets;
-    }
+    if ( null !== $buckets ) { return $buckets; }
     $buckets = [];
     $path    = bap_get_dc_cidrs_path();
-    if ( ! file_exists( $path ) ) {
-        return $buckets;
-    }
-    $fh = @fopen( $path, 'rb' );
-    if ( ! $fh ) {
-        return $buckets;
-    }
+    if ( ! file_exists( $path ) || ! ( $fh = @fopen( $path, 'rb' ) ) ) { return $buckets; }
     while ( ( $line = fgets( $fh ) ) !== false ) {
         $cidr = trim( $line );
-        if ( '' !== $cidr ) {
-            $prefix = strtok( $cidr, '.' );
-            if ( false !== $prefix ) {
-                $buckets[ $prefix ][] = $cidr;
-            }
+        if ( '' !== $cidr && false !== ( $prefix = strtok( $cidr, '.' ) ) ) {
+            $buckets[ $prefix ][] = $cidr;
         }
     }
     fclose( $fh );
@@ -454,25 +378,17 @@ function bap_load_dc_cidr_buckets() {
 function bap_is_ip_datacenter_or_cloud( $ip, $asn = '' ) {
     if ( '' !== (string) $asn && preg_match( '/^(AS\d+)/i', trim( (string) $asn ), $m ) ) {
         $asns = bap_load_dc_asns_map();
-        if ( isset( $asns[ strtoupper( $m[1] ) ] ) ) {
-            return true;
-        }
+        if ( isset( $asns[ strtoupper( $m[1] ) ] ) ) { return true; }
     }
     if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-        if ( function_exists( 'bap_is_tor_exit_node' ) && bap_is_tor_exit_node( $ip ) ) {
-            return true;
-        }
-        if ( function_exists( 'bap_is_in_firehol' ) && false !== bap_is_in_firehol( $ip ) ) {
-            return true;
-        }
+        if ( function_exists( 'bap_is_tor_exit_node' ) && bap_is_tor_exit_node( $ip ) ) { return true; }
+        if ( function_exists( 'bap_is_in_firehol' ) && false !== bap_is_in_firehol( $ip ) ) { return true; }
         $buckets = bap_load_dc_cidr_buckets();
         if ( ! empty( $buckets ) && function_exists( 'bap_ip_matches_cidr' ) ) {
             $first_octet = strtok( $ip, '.' );
             if ( isset( $buckets[ $first_octet ] ) ) {
                 foreach ( $buckets[ $first_octet ] as $cidr ) {
-                    if ( bap_ip_matches_cidr( $ip, $cidr ) ) {
-                        return true;
-                    }
+                    if ( bap_ip_matches_cidr( $ip, $cidr ) ) { return true; }
                 }
             }
         }
