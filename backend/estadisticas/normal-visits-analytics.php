@@ -331,9 +331,17 @@ function bap_get_dc_cidrs_path() {
         : WP_CONTENT_DIR . '/uploads/bap-geo/dc-cidrs.dat';
 }
 
+function bap_get_dc_asns_path() {
+    return function_exists( 'bap_get_geo_storage_path' )
+        ? bap_get_geo_storage_path( 'dc-asns.json' )
+        : WP_CONTENT_DIR . '/uploads/bap-geo/dc-asns.json';
+}
+
 function bap_download_dc_cidrs_database() {
-    $gh_raw  = 'https://' . implode( '.', [ 'raw', 'githubusercontent', 'com' ] ) . '/';
-    $sources = [
+    $gh_raw = 'https://' . implode( '.', [ 'raw', 'githubusercontent', 'com' ] ) . '/';
+
+    // 1. Descargar listas CIDR de Datacenters y VPNs
+    $cidr_sources = [
         $gh_raw . 'X4BNet/lists_vpn/main/output/datacenter/ipv4.txt',
         $gh_raw . 'X4BNet/lists_vpn/main/output/vpn/ipv4.txt',
         $gh_raw . 'jhassine/server-ip-addresses/master/data/datacenters.txt',
@@ -342,11 +350,11 @@ function bap_download_dc_cidrs_database() {
     $tmp_all = wp_tempnam( 'bap_dc_all' );
     $out_fh  = @fopen( $tmp_all, 'wb' );
     if ( ! $out_fh ) {
-        return new WP_Error( 'dc_tmp', 'No se pudo crear archivo temporal para rangos Datacenter.' );
+        return new WP_Error( 'dc_tmp', 'No se pudo crear archivo temporal.' );
     }
 
-    $downloaded_any = false;
-    foreach ( $sources as $url ) {
+    $dl_ok = false;
+    foreach ( $cidr_sources as $url ) {
         $tmp_part = wp_tempnam( 'bap_dc_part' );
         $res      = wp_remote_get( $url, [ 'timeout' => 35, 'stream' => true, 'filename' => $tmp_part ] );
         if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) && file_exists( $tmp_part ) ) {
@@ -356,32 +364,64 @@ function bap_download_dc_cidrs_database() {
                     fwrite( $out_fh, $line );
                 }
                 fclose( $in_fh );
-                $downloaded_any = true;
+                $dl_ok = true;
             }
         }
         @unlink( $tmp_part );
     }
     fclose( $out_fh );
 
-    if ( ! $downloaded_any ) {
+    if ( ! $dl_ok ) {
         @unlink( $tmp_all );
-        return new WP_Error( 'dc_dl_fail', 'No se pudieron descargar las listas CIDR de Datacenters/VPN.' );
+        return new WP_Error( 'dc_dl_fail', 'No se pudieron descargar las listas CIDR.' );
     }
 
-    $dest = bap_get_dc_cidrs_path();
+    $count = 0;
     if ( function_exists( 'bap_parse_custom_db_to_stream' ) ) {
-        $count = bap_parse_custom_db_to_stream( $tmp_all, $dest );
+        $count = bap_parse_custom_db_to_stream( $tmp_all, bap_get_dc_cidrs_path() );
         @unlink( $tmp_all );
         if ( is_wp_error( $count ) ) {
             return $count;
         }
-        update_option( 'bap_dc_cidrs_count', (int) $count, false );
-        update_option( 'bap_dc_cidrs_updated', current_time( 'mysql' ), false );
-        return (int) $count;
+    } else {
+        @unlink( $tmp_all );
     }
 
-    @unlink( $tmp_all );
-    return new WP_Error( 'dc_parser', 'Parser CIDR no disponible.' );
+    // 2. Descargar listas comunitarias de numeros ASN de Hosting / Cloud / Bots
+    $asn_sources = [
+        $gh_raw . 'brianhama/bad-asn-list/master/bad-asn-list.csv',
+        $gh_raw . 'Umkus/asn-ip/master/asn-hosting.txt',
+    ];
+    $asn_map = [];
+    foreach ( $asn_sources as $a_url ) {
+        $a_res = wp_remote_get( $a_url, [ 'timeout' => 25 ] );
+        if ( ! is_wp_error( $a_res ) && 200 === wp_remote_retrieve_response_code( $a_res ) ) {
+            $lines = preg_split( '/\r\n|\r|\n/', (string) wp_remote_retrieve_body( $a_res ) );
+            foreach ( $lines as $ln ) {
+                if ( preg_match( '/^(?:AS)?(\d{1,10})\b/i', trim( $ln ), $m ) ) {
+                    $asn_map[ 'AS' . $m[1] ] = 1;
+                }
+            }
+        }
+    }
+    if ( ! empty( $asn_map ) ) {
+        @file_put_contents( bap_get_dc_asns_path(), wp_json_encode( $asn_map ), LOCK_EX );
+    }
+
+    update_option( 'bap_dc_cidrs_count', (int) $count, false );
+    update_option( 'bap_dc_asns_count', count( $asn_map ), false );
+    update_option( 'bap_dc_cidrs_updated', current_time( 'mysql' ), false );
+    return (int) $count;
+}
+
+function bap_load_dc_asns_map() {
+    static $map = null;
+    if ( null === $map ) {
+        $path = bap_get_dc_asns_path();
+        $raw  = file_exists( $path ) ? json_decode( (string) @file_get_contents( $path ), true ) : [];
+        $map  = is_array( $raw ) ? $raw : [];
+    }
+    return $map;
 }
 
 function bap_load_dc_cidr_buckets() {
@@ -400,12 +440,11 @@ function bap_load_dc_cidr_buckets() {
     }
     while ( ( $line = fgets( $fh ) ) !== false ) {
         $cidr = trim( $line );
-        if ( '' === $cidr ) {
-            continue;
-        }
-        $prefix = strtok( $cidr, '.' );
-        if ( false !== $prefix ) {
-            $buckets[ $prefix ][] = $cidr;
+        if ( '' !== $cidr ) {
+            $prefix = strtok( $cidr, '.' );
+            if ( false !== $prefix ) {
+                $buckets[ $prefix ][] = $cidr;
+            }
         }
     }
     fclose( $fh );
@@ -413,6 +452,12 @@ function bap_load_dc_cidr_buckets() {
 }
 
 function bap_is_ip_datacenter_or_cloud( $ip, $asn = '' ) {
+    if ( '' !== (string) $asn && preg_match( '/^(AS\d+)/i', trim( (string) $asn ), $m ) ) {
+        $asns = bap_load_dc_asns_map();
+        if ( isset( $asns[ strtoupper( $m[1] ) ] ) ) {
+            return true;
+        }
+    }
     if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
         if ( function_exists( 'bap_is_tor_exit_node' ) && bap_is_tor_exit_node( $ip ) ) {
             return true;
@@ -432,15 +477,9 @@ function bap_is_ip_datacenter_or_cloud( $ip, $asn = '' ) {
             }
         }
     }
-    return bap_is_datacenter_asn( $asn );
+    return false;
 }
+
 function bap_is_datacenter_asn( $asn ) {
-    $asn_s = trim( (string) $asn );
-    if ( '' === $asn_s || 'N/D' === $asn_s || 'Independent Analytics' === $asn_s ) {
-        return false;
-    }
-    if ( preg_match( '/Telefonica|Telefónica|Movistar|Vodafone|Orange|Digi|Masmovil|MásMóvil|Jazztel|Yoigo|Euskaltel|R Cable|Telecable|Adamo|Finetwork|Pepephone|Lowi|Simyo|Comcast|Charter|Spectrum|AT&T|Verizon|T-Mobile|Cox|CenturyLink|Frontier|Optimum|Rogers|Bell Canada|Telus|Shaw|Virgin Media|British Telecom|Sky UK|TalkTalk|Deutsche Telekom|SFR|Bouygues|Free SAS|Proxad|Telecom Italia|Fastweb|Wind Tre|Iliad|Swisscom|KPN|Ziggo|Telenet|Proximus|MEO|NOS|Claro|Telmex|Uninet|Izzi|Totalplay|Megacable|Telecentro|Fibertel|Personal|VTR|Entel|Tigo|UNE|ETB|Cantv|Antel|Vivo|TIM Brasil|Turk Telekom|Turkcell|Maroc Telecom|Inwi|Etisalat|STC|NTT|KDDI|SoftBank|KT Corp|SK Broadband|LG Uplus|Chunghwa|Singtel|Telstra|Optus|Broadband|Cable|Mobile|Wireless|ADSL|FTTH|Consumer/i', $asn_s ) ) {
-        return false;
-    }
-    return (bool) preg_match( '/Amazon|AWS|Hetzner|DigitalOcean|OVH|Google|Microsoft|Azure|Cloudflare|Linode|Akamai|Vultr|Choopa|Leaseweb|Contabo|Scaleway|Online SAS|Babbar|Facebook|Meta Platforms|ByteDance|Alibaba|Tencent|Oracle|Fast Zone|M247|Datacamp|CDN77|HostRoyale|TECHOFF|TechTies|Censys|Shodan|BinaryEdge|Stretchoid|Hostinger|IONOS|GoDaddy|Namecheap|Kimsufi|SoYouStart|Cogent|Hurricane Electric|PacketHub|Stark Industries|Selectel|TimeWeb|Beget|Aeza|Melbicom|VDSina|Netcup|Strato|InterServer|BuyVM|Frantech|Psychz|QuadraNet|ReliableSite|Serverius|WorldStream|Zenlayer|G-Core|Kamatera|UpCloud|Aruba|Rackspace|SoftLayer|IBM|Salesforce|Fastly|Bunny|Imperva|Incapsula|Sucuri|Zscaler|NordVPN|ExpressVPN|Proton|Mullvad|Surfshark|CyberGhost|IPVanish|Windscribe|SRV|Hosting|Datacenter|Data Center|Cloud|Server|VPS|Colocation|Dedicated|Pvt Ltd|Limited/i', $asn_s );
+    return bap_is_ip_datacenter_or_cloud( '', $asn );
 }

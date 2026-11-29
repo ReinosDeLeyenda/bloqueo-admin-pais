@@ -248,7 +248,7 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
             <label><input type="checkbox" name="bap_visits_exclude_seo" value="1" <?php checked( $excl_seo_on ); ?> /> Excluir bots SEO (Googlebot/Bingbot)</label>
             <button type="submit" name="bap_toggle_visits_tracking" class="button button-primary">Guardar</button>
                         <button type="submit" name="bap_export_visits_csv" class="button button-secondary">Exportar CSV</button>
-            <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary" title="Descarga rangos CIDR de Datacenters/VPNs (X4BNet + Server-IPs) y reclasifica todas las visitas">Actualizar DB Datacenters / Reclasificar (<?php echo number_format_i18n( (int) get_option( 'bap_dc_cidrs_count', 0 ) ); ?> CIDR)</button>
+            <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary" title="Descarga rangos CIDR de Datacenters/VPNs (X4BNet + Server-IPs) y reclasifica todas las visitas">Actualizar DB Datacenters / Reclasificar (<?php echo number_format_i18n( (int) get_option( 'bap_dc_cidrs_count', 0 ) ); ?> CIDR · <?php echo number_format_i18n( (int) get_option( 'bap_dc_asns_count', 0 ) ); ?> ASN)</button>
             <?php if ( function_exists( 'bap_find_newstatpress_table' ) && '' !== bap_find_newstatpress_table() ) : ?>
                 <button type="button" class="button button-secondary bap-ajax-import-visits" data-source="newstatpress" data-label="NewStatPress">Importar de NewStatPress</button>
             <?php endif; ?>
@@ -529,6 +529,7 @@ add_action( 'wp_ajax_bap_reclassify_visits_step', function() {
     $table  = bap_get_visits_table_name();
     $last_id = max( 0, (int) ( $_POST['last_id'] ?? 0 ) );
 
+    if ( 0 === $last_id ) { $col_chk = $wpdb->get_var( "SHOW COLUMNS FROM `{$table}` LIKE 'is_dc'" ); if ( ! $col_chk ) { $wpdb->query( "ALTER TABLE `{$table}` ADD COLUMN `is_dc` tinyint(1) NOT NULL DEFAULT 0 AFTER `asn`, ADD KEY `idx_is_dc` (`is_dc`)" ); } }
     if ( 0 === $last_id && ! empty( $_POST['download_db'] ) ) {
         $dl = bap_download_dc_cidrs_database();
         if ( is_wp_error( $dl ) ) {
