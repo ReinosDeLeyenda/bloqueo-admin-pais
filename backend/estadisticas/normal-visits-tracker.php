@@ -182,8 +182,9 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
     if ( ! in_array( $net_filter, [ 'all', 'isp', 'dc' ], true ) ) {
         $net_filter = $default_net;
     }
-    $dc_rx     = function_exists( 'bap_get_datacenter_asn_regex' ) ? esc_sql( bap_get_datacenter_asn_regex() ) : 'Amazon|AWS|Hetzner|DigitalOcean|OVH|Google|Microsoft|Azure|Cloudflare|Linode|Akamai|Vultr|Leaseweb|Contabo|Scaleway|Babbar|Facebook|ByteDance|Alibaba|Tencent|Oracle|Fast Zone|M247|Datacamp|CDN77|hosting|datacenter|cloud|server|vps';
-    $net_where = ( 'isp' === $net_filter ) ? " AND asn NOT REGEXP '{$dc_rx}'" : ( ( 'dc' === $net_filter ) ? " AND asn REGEXP '{$dc_rx}'" : '' );
+    $net_where = ( 'isp' === $net_filter )
+        ? ' AND is_dc = 0'
+        : ( ( 'dc' === $net_filter ) ? ' AND is_dc = 1' : '' );
 
     $seo_where   = $hide_seo_q ? " AND user_agent NOT REGEXP 'Googlebot|Bingbot|DuckDuckBot|Applebot|Baiduspider|YandexBot'" : '';
     $extra_where = $date_where . $seo_where . $net_where;

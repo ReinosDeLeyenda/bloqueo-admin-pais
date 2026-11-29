@@ -15,7 +15,9 @@ echo wp_kses_post( $notice );
             <select id="bap-import-batch-size" style="font-weight:600;">
                 <option value="2500">2.500 / lote</option>
                 <option value="5000">5.000 / lote</option>
-                <option value="10000" selected>10.000 / lote (Dedicado)</option>
+                <option value="10000">10.000 / lote (Dedicado)</option>
+                <option value="23000">23.000 / lote</option>
+                <option value="24000" selected>24.000 / lote (Óptimo RAM)</option>
                 <option value="25000">25.000 / lote (Rápido)</option>
                 <option value="50000">50.000 / lote (Máximo)</option>
             </select>

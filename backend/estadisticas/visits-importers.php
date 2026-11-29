@@ -146,8 +146,12 @@ function bap_import_newstatpress_batch( $offset = 0, $limit = 2500, $last_id = 0
     }
 
     if ( ! empty( $values ) ) {
-        $sql = "INSERT INTO `{$dst}` (ip_address, country_code, asn, is_dc, request_uri, referer, user_agent, created_at) VALUES " . implode( ', ', $values );
-        $wpdb->query( $wpdb->prepare( $sql, $params ) );
+        foreach ( array_chunk( $values, 1000 ) as $c_idx => $v_chunk ) {
+            $p_chunk = array_slice( $params, $c_idx * 8000, count( $v_chunk ) * 8 );
+            $sql     = "INSERT INTO `{$dst}` (ip_address, country_code, asn, is_dc, request_uri, referer, user_agent, created_at) VALUES " . implode( ', ', $v_chunk );
+            $wpdb->query( $wpdb->prepare( $sql, $p_chunk ) );
+        }
+        $wpdb->queries = [];
     }
 
     $next      = $offset + count( $rows );
