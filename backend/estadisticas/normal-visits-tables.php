@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
             </div>
         </div>
     </div>
-    <?php bap_render_visits_compact_charts( $table, $extra_where ); ?>
+    <?php bap_render_visits_compact_charts( $table, $extra_where, $range ); ?>
 </div>
 
 <div class="bap-vis-top3-grid">

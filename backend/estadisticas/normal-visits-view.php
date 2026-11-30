@@ -42,7 +42,14 @@ echo wp_kses_post( $notice );
         <select name="v_range" onchange="this.form.submit();" style="font-weight:600;">
             <option value="today" <?php selected( $range, 'today' ); ?>>Hoy</option>
             <option value="7d" <?php selected( $range, '7d' ); ?>>Últimos 7 días</option>
+            <option value="14d" <?php selected( $range, '14d' ); ?>>Últimas 2 semanas</option>
             <option value="30d" <?php selected( $range, '30d' ); ?>>Últimos 30 días</option>
+            <option value="3m" <?php selected( $range, '3m' ); ?>>Últimos 3 meses</option>
+            <option value="6m" <?php selected( $range, '6m' ); ?>>Últimos 6 meses</option>
+            <option value="1y" <?php selected( $range, '1y' ); ?>>Último 1 año</option>
+            <option value="2y" <?php selected( $range, '2y' ); ?>>Últimos 2 años</option>
+            <option value="3y" <?php selected( $range, '3y' ); ?>>Últimos 3 años</option>
+            <option value="5y" <?php selected( $range, '5y' ); ?>>Últimos 5 años</option>
             <option value="all" <?php selected( $range, 'all' ); ?>>Todo el historial</option>
         </select>
         <select name="v_net" onchange="this.form.submit();" style="font-weight:600;">

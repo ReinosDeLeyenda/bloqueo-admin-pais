@@ -213,20 +213,55 @@ function bap_render_visits_analytics_cards( array $data ) {
     </div>
     <?php
 }
-function bap_render_visits_compact_charts( $table, $extra_where ) {
+function bap_render_visits_compact_charts( $table, $extra_where, $range = '30d' ) {
     global $wpdb;
-    $since = gmdate( 'Y-m-d 00:00:00', strtotime( '-13 days' ) );
-    $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT DATE(created_at) AS day, COUNT(*) AS total FROM `{$table}` WHERE created_at >= %s{$extra_where} GROUP BY DATE(created_at) ORDER BY day ASC", $since ), ARRAY_A );
-    $by_day = [];
-    foreach ( (array) $rows as $r ) { $by_day[ $r['day'] ] = (int) $r['total']; }
+    $monthly_map = [
+        '3m'  => [ 'months' => 3,  'title' => 'Evolución de visitas (Últimos 3 meses)' ],
+        '6m'  => [ 'months' => 6,  'title' => 'Evolución de visitas (Últimos 6 meses)' ],
+        '1y'  => [ 'months' => 12, 'title' => 'Evolución de visitas (Último 1 año)' ],
+        '2y'  => [ 'months' => 24, 'title' => 'Evolución de visitas (Últimos 2 años)' ],
+        '3y'  => [ 'months' => 36, 'title' => 'Evolución de visitas (Últimos 3 años)' ],
+        '5y'  => [ 'months' => 60, 'title' => 'Evolución de visitas (Últimos 5 años)' ],
+        'all' => [ 'months' => 24, 'title' => 'Evolución de visitas (Últimos 24 meses)' ],
+    ];
 
-    $days = []; $max_day = 1;
-    for ( $i = 13; $i >= 0; $i-- ) {
-        $d   = gmdate( 'Y-m-d', strtotime( "-{$i} days" ) );
-        $cnt = $by_day[ $d ] ?? 0;
-        if ( $cnt > $max_day ) { $max_day = $cnt; }
-        $days[] = [ 'date' => $d, 'label' => gmdate( 'd/m', strtotime( $d ) ), 'count' => $cnt ];
+    $days = [];
+    $max_day = 1;
+    $chart_title = 'Evolución de visitas (Últimos 14 días)';
+    $label_step  = 2;
+
+    if ( isset( $monthly_map[ $range ] ) ) {
+        $m_cnt       = $monthly_map[ $range ]['months'];
+        $chart_title = $monthly_map[ $range ]['title'];
+        $label_step  = max( 1, (int) ceil( $m_cnt / 8 ) );
+        $since       = gmdate( 'Y-m-01 00:00:00', strtotime( '-' . ( $m_cnt - 1 ) . ' months' ) );
+        $rows        = $wpdb->get_results( $wpdb->prepare( "SELECT DATE_FORMAT(created_at, '%%Y-%%m') AS ym, COUNT(*) AS total FROM `{$table}` WHERE created_at >= %s{$extra_where} GROUP BY ym ORDER BY ym ASC", $since ), ARRAY_A );
+        $by_ym       = [];
+        foreach ( (array) $rows as $r ) { $by_ym[ $r['ym'] ] = (int) $r['total']; }
+
+        for ( $i = $m_cnt - 1; $i >= 0; $i-- ) {
+            $ts  = strtotime( gmdate( 'Y-m-01' ) . " -{$i} months" );
+            $ym  = gmdate( 'Y-m', $ts );
+            $cnt = $by_ym[ $ym ] ?? 0;
+            if ( $cnt > $max_day ) { $max_day = $cnt; }
+            $days[] = [ 'date' => $ym, 'label' => gmdate( 'm/y', $ts ), 'count' => $cnt ];
+        }
+    } else {
+        $d_cnt       = ( '7d' === $range ) ? 7 : ( ( 'today' === $range ) ? 1 : 14 );
+        $chart_title = ( '7d' === $range ) ? 'Evolución de visitas (Últimos 7 días)' : ( ( 'today' === $range ) ? 'Evolución de visitas (Hoy)' : 'Evolución de visitas (Últimos 14 días)' );
+        $since       = gmdate( 'Y-m-d 00:00:00', strtotime( '-' . ( $d_cnt - 1 ) . ' days' ) );
+        $rows        = $wpdb->get_results( $wpdb->prepare( "SELECT DATE(created_at) AS day, COUNT(*) AS total FROM `{$table}` WHERE created_at >= %s{$extra_where} GROUP BY DATE(created_at) ORDER BY day ASC", $since ), ARRAY_A );
+        $by_day      = [];
+        foreach ( (array) $rows as $r ) { $by_day[ $r['day'] ] = (int) $r['total']; }
+
+        for ( $i = $d_cnt - 1; $i >= 0; $i-- ) {
+            $d   = gmdate( 'Y-m-d', strtotime( "-{$i} days" ) );
+            $cnt = $by_day[ $d ] ?? 0;
+            if ( $cnt > $max_day ) { $max_day = $cnt; }
+            $days[] = [ 'date' => $d, 'label' => gmdate( 'd/m', strtotime( $d ) ), 'count' => $cnt ];
+        }
     }
+    $last_idx = count( $days ) - 1;
 
     $h_rows = $wpdb->get_results( "SELECT HOUR(created_at) AS hr, COUNT(*) AS total FROM `{$table}` WHERE 1=1{$extra_where} GROUP BY HOUR(created_at)", ARRAY_A );
     $hours  = array_fill( 0, 24, 0 );
@@ -251,7 +286,7 @@ function bap_render_visits_compact_charts( $table, $extra_where ) {
     $ns = 'http://' . 'www.w3.org/2000/svg';
     ?>
     <div class="card" style="padding:14px 16px;margin:0;display:flex;flex-direction:column;justify-content:space-between;min-width:0;">
-        <h3 style="margin:0 0 10px 0;font-size:14px;">Evolución de visitas (Últimos 14 días)</h3>
+        <h3 style="margin:0 0 10px 0;font-size:14px;"><?php echo esc_html( $chart_title ); ?></h3>
         <div style="display:flex;align-items:flex-end;gap:4px;height:145px;padding:10px 4px 4px;border-bottom:1px solid #3c434a;background:rgba(0,0,0,0.18);border-radius:4px 4px 0 0;">
             <?php foreach ( $days as $item ) :
                 $pct = $item['count'] > 0 ? max( 6, (int) round( ( $item['count'] / $max_day ) * 100 ) ) : 2;
@@ -265,7 +300,7 @@ function bap_render_visits_compact_charts( $table, $extra_where ) {
         </div>
         <div style="display:flex;gap:4px;padding:4px 4px 0;">
             <?php foreach ( $days as $idx => $item ) : ?>
-                <div style="flex:1;text-align:center;font-size:9px;color:#8c8f94;"><?php echo ( 0 === $idx % 2 || 13 === $idx ) ? esc_html( $item['label'] ) : ''; ?></div>
+                <div style="flex:1;text-align:center;font-size:9px;color:#8c8f94;"><?php echo ( 0 === $idx % $label_step || $last_idx === $idx ) ? esc_html( $item['label'] ) : ''; ?></div>
             <?php endforeach; ?>
         </div>
     </div>

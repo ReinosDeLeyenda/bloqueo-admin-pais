@@ -164,18 +164,28 @@ function bap_render_normal_visits_subtab( $default_net = 'isp' ) {
     $excl_seo_on = ( '1' === (string) get_option( 'bap_visits_exclude_seo', '1' ) );
     $hide_seo_q  = isset( $_GET['v_no_seo'] ) ? ( '1' === $_GET['v_no_seo'] ) : $excl_seo_on;
     $filter_q    = isset( $_GET['v_q'] ) ? trim( sanitize_text_field( wp_unslash( $_GET['v_q'] ) ) ) : '';
-    $range       = isset( $_GET['v_range'] ) ? sanitize_key( wp_unslash( $_GET['v_range'] ) ) : '30d';
-    if ( ! in_array( $range, [ 'today', '7d', '30d', 'all' ], true ) ) {
+    $range_days_map = [
+        '7d'  => 7,
+        '14d' => 14,
+        '30d' => 30,
+        '3m'  => 90,
+        '6m'  => 180,
+        '1y'  => 365,
+        '2y'  => 730,
+        '3y'  => 1095,
+        '5y'  => 1825,
+    ];
+    $valid_ranges = array_merge( [ 'today', 'all' ], array_keys( $range_days_map ) );
+    $range        = isset( $_GET['v_range'] ) ? sanitize_key( wp_unslash( $_GET['v_range'] ) ) : '30d';
+    if ( ! in_array( $range, $valid_ranges, true ) ) {
         $range = '30d';
     }
 
     $date_where = '';
     if ( 'today' === $range ) {
         $date_where = $wpdb->prepare( ' AND created_at >= %s', current_time( 'Y-m-d' ) . ' 00:00:00' );
-    } elseif ( '7d' === $range ) {
-        $date_where = $wpdb->prepare( ' AND created_at >= %s', gmdate( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS ) );
-    } elseif ( '30d' === $range ) {
-        $date_where = $wpdb->prepare( ' AND created_at >= %s', gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) );
+    } elseif ( isset( $range_days_map[ $range ] ) ) {
+        $date_where = $wpdb->prepare( ' AND created_at >= %s', gmdate( 'Y-m-d H:i:s', time() - ( $range_days_map[ $range ] * DAY_IN_SECONDS ) ) );
     }
 
     $net_filter = isset( $_GET['v_net'] ) ? sanitize_key( wp_unslash( $_GET['v_net'] ) ) : $default_net;
