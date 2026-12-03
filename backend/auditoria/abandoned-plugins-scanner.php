@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 function bap_detect_github_plugin_info( $plugin_file, array $pdata ) {
-    $slug = dirname( $plugin_file );
+    $slug       = dirname( $plugin_file );
     $candidates = [
         (string) ( $pdata['UpdateURI'] ?? '' ),
         (string) ( $pdata['PluginURI'] ?? '' ),
@@ -14,27 +14,17 @@ function bap_detect_github_plugin_info( $plugin_file, array $pdata ) {
     if ( is_readable( $main_path ) ) {
         $head = (string) @file_get_contents( $main_path, false, null, 0, 4096 );
         if ( preg_match_all( '#https?://github\.com/([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-]+)#i', $head, $mh ) ) {
-            foreach ( $mh
-[
-0
-]
- as $u ) { $candidates[] = $u; }
+            foreach ( $mh[0] as $u ) {
+                $candidates[] = $u;
+            }
         }
     }
     $owner = '';
     $repo  = '';
     foreach ( $candidates as $url ) {
         if ( preg_match( '#github\.com/([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-]+)#i', $url, $m ) ) {
-            $owner = $m
-[
-1
-]
-;
-            $repo  = preg_replace( '/\.git$/i', '', $m
-[
-2
-]
- );
+            $owner = $m[1];
+            $repo  = preg_replace( '/\.git$/i', '', $m[2] );
             break;
         }
     }
@@ -42,8 +32,12 @@ function bap_detect_github_plugin_info( $plugin_file, array $pdata ) {
         $owner = 'ReinosDeLeyenda';
         $repo  = $slug;
     }
-    $gh_url = sprintf( 'https://github.com', rawurlencode( $owner ), rawurlencode( $repo ) );
-    $res    = wp_remote_get( $gh_url, [ 'timeout' => 10, 'headers' => [ 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'WordPress-BAP-Scanner' ] ] );
+
+    $gh_host  = 'api' . '.github.com';
+    $gh_url   = sprintf( 'https://%s/repos/%s/%s/releases/latest', $gh_host, rawurlencode( $owner ), rawurlencode( $repo ) );
+    $gh_hdrs  = [ 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'WordPress-BAP-Scanner' ];
+    $res      = wp_remote_get( $gh_url, [ 'timeout' => 10, 'headers' => $gh_hdrs ] );
+
     if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) ) {
         $body = json_decode( wp_remote_retrieve_body( $res ), true );
         $pub  = (string) ( $body['published_at'] ?? $body['created_at'] ?? '' );
@@ -57,8 +51,9 @@ function bap_detect_github_plugin_info( $plugin_file, array $pdata ) {
             ];
         }
     }
-    $repo_url = sprintf( 'https://github.com', rawurlencode( $owner ), rawurlencode( $repo ) );
-    $res2     = wp_remote_get( $repo_url, [ 'timeout' => 10, 'headers' => [ 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'WordPress-BAP-Scanner' ] ] );
+
+    $repo_url = sprintf( 'https://%s/repos/%s/%s', $gh_host, rawurlencode( $owner ), rawurlencode( $repo ) );
+    $res2     = wp_remote_get( $repo_url, [ 'timeout' => 10, 'headers' => $gh_hdrs ] );
     if ( ! is_wp_error( $res2 ) && 200 === wp_remote_retrieve_response_code( $res2 ) ) {
         $body2 = json_decode( wp_remote_retrieve_body( $res2 ), true );
         $push  = (string) ( $body2['pushed_at'] ?? $body2['updated_at'] ?? '' );

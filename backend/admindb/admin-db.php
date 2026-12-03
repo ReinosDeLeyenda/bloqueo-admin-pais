@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 add_action( 'admin_menu', function() {
-        add_menu_page( 'Bloqueo Admin y Web', 'Bloqueo Admin', 'manage_options', 'bap-admin-db', 'bap_render_db_page', 'dashicons-shield', 81 );
+    add_menu_page( 'Bloqueo Admin y Web', 'Bloqueo Admin', 'manage_options', 'bap-admin-db', 'bap_render_db_page', 'dashicons-shield', 81 );
     add_submenu_page( 'bap-admin-db', 'Datos y Sesiones', 'Datos y Sesiones', 'manage_options', 'bap-admin-db', 'bap_render_db_page' );
     add_submenu_page( 'bap-admin-db', 'Bloqueos', 'Bloqueos', 'manage_options', 'bap-bloqueos', 'bap_render_bloqueos_hub_page' );
     add_submenu_page( 'bap-admin-db', 'Auditoría y Hardening', 'Auditoría y Hardening', 'manage_options', 'bap-auditoria', 'bap_render_auditoria_page' );
@@ -20,7 +20,7 @@ add_filter( 'plugin_action_links_' . plugin_basename( dirname( __DIR__, 2 ) . '/
 });
 
 function bap_render_tabs( $active_slug ) {
-                $tabs = [
+    $tabs = [
         'bap-admin-db'           => '1. Datos y Sesiones',
         'bap-bloqueos'           => '2. Bloqueos',
         'bap-auditoria'          => '3. Auditoría y Hardening',
@@ -51,7 +51,12 @@ function bap_delete_single_db( $key ) {
             @unlink( $path );
         }
         delete_option( $opt_date );
-        if ( 'dc' === $key ) { if ( function_exists( 'bap_get_dc_asns_path' ) && file_exists( bap_get_dc_asns_path() ) ) { @unlink( bap_get_dc_asns_path() ); } delete_option( 'bap_dc_asns_count' ); }
+        if ( 'dc' === $key ) {
+            if ( function_exists( 'bap_get_dc_asns_path' ) && file_exists( bap_get_dc_asns_path() ) ) {
+                @unlink( bap_get_dc_asns_path() );
+            }
+            delete_option( 'bap_dc_asns_count' );
+        }
         if ( '' !== $opt_cnt ) {
             delete_option( $opt_cnt );
         }
@@ -70,11 +75,11 @@ function bap_run_db_updates_by_state( $target_state ) {
     $a_upd = bap_get_mmdb_last_updated( 'asn' );
 
     $checks = [
-        'Países'    => [ file_exists( $mmdb ), $c_upd, fn() => bap_download_mmdb_database( 'country' ) ],
-        'ASN'       => [ file_exists( $asn ), $a_upd, fn() => bap_download_mmdb_database( 'asn' ) ],
-        'AbuseIPDB' => [ file_exists( bap_get_abuseipdb_path() ), (string) get_option( 'bap_abuseipdb_last_updated', '' ), fn() => bap_download_abuseipdb_database() ],
-        'Tor'       => [ file_exists( bap_get_tor_list_path() ), (string) get_option( 'bap_tor_last_updated', '' ), fn() => bap_download_tor_database() ],
-        'FireHOL'   => [ file_exists( bap_get_firehol_list_path() ), (string) get_option( 'bap_firehol_last_updated', '' ), fn() => bap_download_firehol_database() ],
+        'Países'      => [ file_exists( $mmdb ), $c_upd, fn() => bap_download_mmdb_database( 'country' ) ],
+        'ASN'         => [ file_exists( $asn ), $a_upd, fn() => bap_download_mmdb_database( 'asn' ) ],
+        'AbuseIPDB'   => [ file_exists( bap_get_abuseipdb_path() ), (string) get_option( 'bap_abuseipdb_last_updated', '' ), fn() => bap_download_abuseipdb_database() ],
+        'Tor'         => [ file_exists( bap_get_tor_list_path() ), (string) get_option( 'bap_tor_last_updated', '' ), fn() => bap_download_tor_database() ],
+        'FireHOL'     => [ file_exists( bap_get_firehol_list_path() ), (string) get_option( 'bap_firehol_last_updated', '' ), fn() => bap_download_firehol_database() ],
         'Datacenters' => [ ( function_exists( 'bap_get_dc_cidrs_path' ) && file_exists( bap_get_dc_cidrs_path() ) ), (string) get_option( 'bap_dc_cidrs_updated', '' ), fn() => bap_download_dc_cidrs_database() ],
     ];
 
@@ -123,10 +128,10 @@ function bap_run_missing_db_updates() {
 
 function bap_run_all_db_updates() {
     $tasks = [
-        'Países'    => bap_download_mmdb_database( 'country' ),
-        'ASN'       => bap_download_mmdb_database( 'asn' ),
-        'AbuseIPDB' => bap_download_abuseipdb_database(),
-        'Tor'       => bap_download_tor_database(),
+        'Países'      => bap_download_mmdb_database( 'country' ),
+        'ASN'         => bap_download_mmdb_database( 'asn' ),
+        'AbuseIPDB'   => bap_download_abuseipdb_database(),
+        'Tor'         => bap_download_tor_database(),
         'FireHOL'     => bap_download_firehol_database(),
         'Datacenters' => bap_download_dc_cidrs_database(),
     ];
@@ -144,8 +149,8 @@ function bap_run_all_db_updates() {
 
 add_action( 'admin_init', function() {
     global $pagenow;
-    if ( 'options.php' === (string) $pagenow && 'bap_db_settings_group' === ( ['option_page'] ?? '' ) && isset( ['bap_db_auto_update_freq'] ) ) {
-        $req_freq = sanitize_key( wp_unslash( ['bap_db_auto_update_freq'] ) );
+    if ( 'options.php' === (string) $pagenow && 'bap_db_settings_group' === ( $_POST['option_page'] ?? '' ) && isset( $_POST['bap_db_auto_update_freq'] ) ) {
+        $req_freq = sanitize_key( wp_unslash( $_POST['bap_db_auto_update_freq'] ) );
         if ( 'none' !== $req_freq && ! wp_next_scheduled( 'bap_auto_update_dbs_event' ) ) {
             bap_reschedule_db_cron( $req_freq );
         }
@@ -205,7 +210,7 @@ function bap_handle_db_actions() {
     if ( isset( $_POST['bap_update_all_dbs'] ) ) {
         $errs = bap_run_all_db_updates();
         return empty( $errs )
-            ? '<div class="notice notice-success is-dismissible"><p><strong>¡Todas las bases de datos (5/5) se han descargado e instalado correctamente!</strong></p></div>'
+            ? '<div class="notice notice-success is-dismissible"><p><strong>¡Todas las bases de datos (6/6) se han descargado e instalado correctamente!</strong></p></div>'
             : '<div class="notice notice-warning is-dismissible"><p><strong>Proceso completado con avisos:</strong> ' . esc_html( implode( ' | ', $errs ) ) . '</p></div>';
     }
     if ( isset( $_POST['bap_delete_all_dbs'] ) ) {
@@ -270,6 +275,7 @@ function bap_render_subtabs( $base_url, array $valid, $active_sub ) {
     }
     echo '</div>';
 }
+
 function bap_render_status_badge( $label, $bg = '#00a32a' ) {
     return '<span style="background:' . esc_attr( $bg ) . ';color:#fff;padding:2px 7px;border-radius:3px;font-weight:700;font-size:11px;">' . esc_html( $label ) . '</span>';
 }
