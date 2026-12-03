@@ -142,6 +142,16 @@ function bap_run_all_db_updates() {
     return $errs;
 }
 
+add_action( 'admin_init', function() {
+    global $pagenow;
+    if ( 'options.php' === (string) $pagenow && 'bap_db_settings_group' === ( ['option_page'] ?? '' ) && isset( ['bap_db_auto_update_freq'] ) ) {
+        $req_freq = sanitize_key( wp_unslash( ['bap_db_auto_update_freq'] ) );
+        if ( 'none' !== $req_freq && ! wp_next_scheduled( 'bap_auto_update_dbs_event' ) ) {
+            bap_reschedule_db_cron( $req_freq );
+        }
+    }
+}, 5 );
+
 function bap_reschedule_db_cron( $freq ) {
     bap_reschedule_cron_hook( 'bap_auto_update_dbs_event', $freq, [
         'daily'   => [ 'daily', DAY_IN_SECONDS ],

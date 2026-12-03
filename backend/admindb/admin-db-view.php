@@ -9,7 +9,6 @@ $valid = [
     'acciones'      => 'Acciones',
     'configuracion' => 'Configuración',
     'sesiones'      => 'Sesiones Activas',
-    'sesiones'      => 'Sesiones Activas',
 ];
 if ( ! isset( $valid[ $sub ] ) ) {
     $sub = 'acciones';

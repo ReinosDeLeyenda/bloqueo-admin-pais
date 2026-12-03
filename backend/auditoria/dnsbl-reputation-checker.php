@@ -88,7 +88,7 @@ function bap_render_dnsbl_reputation_box() {
                 <tbody>
                     <?php foreach ( $check_res['results'] as $row ) : ?>
                         <tr>
-                            <td><strong><?php echo esc_html( $row['provider'] ); ?></strong></td>
+                            <td><strong><?php echo esc_html( $row['name'] ); ?></strong></td>
                             <td><code><?php echo esc_html( $row['zone'] ); ?></code></td>
                             <td>
                                 <?php if ( $row['listed'] ) : ?>

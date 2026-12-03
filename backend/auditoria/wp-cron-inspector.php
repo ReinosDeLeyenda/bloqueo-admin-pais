@@ -183,6 +183,7 @@ function bap_cron_inspect_hook_details( $hook ) {
 
 function bap_render_wp_cron_inspector_box() {
     if ( ! current_user_can( 'manage_options' ) ) { return; }
+    $core_protected = [ 'wp_version_check', 'wp_update_plugins', 'wp_update_themes', 'wp_scheduled_delete', 'wp_scheduled_auto_draft_delete', 'delete_expired_transients', 'recovery_mode_clean_expired_keys', 'wp_site_health_scheduled_check' ];
     $notice = '';
     if ( isset( $_POST['bap_delete_cron_event'] ) && check_admin_referer( 'bap_cron_insp_action', 'bap_cron_insp_nonce' ) ) {
         $hook = sanitize_text_field( wp_unslash( $_POST['bap_cron_hook'] ?? '' ) );

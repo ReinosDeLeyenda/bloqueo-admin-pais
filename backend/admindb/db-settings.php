@@ -60,7 +60,25 @@ add_action( 'update_option_bap_db_auto_update_freq', function( $old_val, $new_va
     }
 }, 10, 2 );
 
-add_action( 'bap_auto_update_dbs_event', 'bap_run_all_db_updates' );
+add_action( 'bap_auto_update_dbs_event', function() {
+    if ( function_exists( 'set_time_limit' ) ) {
+        @set_time_limit( 180 );
+    }
+    if ( function_exists( 'bap_run_all_db_updates' ) ) {
+        bap_run_all_db_updates();
+    }
+} );
+
+add_action( 'init', function() {
+    if ( false !== get_transient( 'bap_db_cron_watchdog' ) ) {
+        return;
+    }
+    set_transient( 'bap_db_cron_watchdog', '1', 6 * HOUR_IN_SECONDS );
+    $freq = (string) get_option( 'bap_db_auto_update_freq', 'none' );
+    if ( 'none' !== $freq && ! wp_next_scheduled( 'bap_auto_update_dbs_event' ) && function_exists( 'bap_reschedule_db_cron' ) ) {
+        bap_reschedule_db_cron( $freq );
+    }
+}, 6 );
 
 function bap_render_external_db_fields() {
     ?>
