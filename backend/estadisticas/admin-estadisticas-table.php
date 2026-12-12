@@ -2,8 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
-$ip2loc_base    = 'https://www.' . '://ip2location.com';
-$abuse_base     = 'https://www.' . '://abuseipdb.com';
+$ip2loc_base    = 'https://ip2location.com/demo/';
+$abuse_base     = 'https://abuseipdb.com/check/';
 $stats_page_url = admin_url( 'admin.php?page=bap-admin-estadisticas' );
 $cur_admin_ip   = function_exists( 'bap_get_user_ip' ) ? bap_get_user_ip() : '';
 $cur_blacklist  = bap_parse_list( get_option( 'bap_blacklist_ips', '' ), false );
