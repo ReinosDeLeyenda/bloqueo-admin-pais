@@ -74,8 +74,8 @@ function bap_render_estadisticas_toolbar( array $filter_rows, $filter_type, $sta
             <form method="post" style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0;">
                 <?php wp_nonce_field( 'bap_logs_action' ); ?>
                 <input type="hidden" name="bap_export_filter_type" value="<?php echo esc_attr( $filter_type ); ?>" />
-                <button type="submit" name="bap_export_logs_csv" class="button button-secondary">Exportar Logs CSV</button>
-                <button type="submit" name="bap_export_asn_csv" class="button button-secondary">Exportar Resumen ASN</button>
+                <button type="submit" name="bap_export_logs_csv" value="1" class="button button-secondary">Exportar Logs CSV</button>
+                <button type="submit" name="bap_export_asn_csv" value="1" class="button button-secondary">Exportar Resumen ASN</button>
                 <?php if ( function_exists( 'bap_find_ip2location_log_table' ) && '' !== bap_find_ip2location_log_table() ) : ?>
                     <button type="submit" name="bap_import_ip2location" class="button button-secondary" onclick="return confirm('Importar historial desde IP2Location?');">Importar de IP2Location</button>
                 <?php endif; ?>

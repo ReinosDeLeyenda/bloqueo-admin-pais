@@ -4,8 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 add_action( 'admin_init', function() {
-    $is_all = ! empty( $_POST['bap_export_logs_csv'] );
-    $is_asn = ! empty( $_POST['bap_export_asn_csv'] );
+    $is_all = isset( $_POST['bap_export_logs_csv'] );
+    $is_asn = isset( $_POST['bap_export_asn_csv'] );
 
     if ( ! $is_all && ! $is_asn ) {
         return;
@@ -16,26 +16,45 @@ add_action( 'admin_init', function() {
     check_admin_referer( 'bap_logs_action' );
 
     global $wpdb;
-    $table    = bap_get_logs_table_name();
+    $table       = bap_get_logs_table_name();
+    $raw_type    = isset( $_POST['bap_export_filter_type'] ) ? sanitize_key( wp_unslash( $_POST['bap_export_filter_type'] ) ) : 'all';
+    $filter_type = in_array( $raw_type, [ 'all', 'admin', 'web' ], true ) ? $raw_type : 'all';
+
+    $where_sql = '';
+    if ( 'admin' === $filter_type ) {
+        $where_sql = " WHERE block_type = 'admin'";
+    } elseif ( 'web' === $filter_type ) {
+        $where_sql = " WHERE block_type = 'web'";
+    }
+
     $prefix   = $is_asn ? 'resumen-asn-' : 'ataques-bloqueados-';
     $filename = $prefix . wp_date( 'Y-m-d-His' ) . '.csv';
 
-    bap_send_download_headers( $filename, 'text/csv' );
+    if ( function_exists( 'bap_send_download_headers' ) ) {
+        bap_send_download_headers( $filename, 'text/csv' );
+    } else {
+        while ( ob_get_level() > 0 ) {
+            ob_end_clean();
+        }
+        nocache_headers();
+        header( 'Content-Type: text/csv; charset=utf-8' );
+        header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
+    }
 
     $out = fopen( 'php://output', 'w' );
     fwrite( $out, "\xEF\xBB\xBF" );
 
     if ( $is_asn ) {
-        fputcsv( $out, [ 'ASN / Proveedor', 'Total Intentos', 'IPs Únicas', 'Países', 'Último Intento' ], ';' );
+        fputcsv( $out, [ 'ASN / Proveedor', 'Total Intentos', 'IPs Unicas', 'Paises', 'Ultimo Intento' ], ';', '"', '\\' );
 
         $rows = $wpdb->get_results(
             "SELECT
-                IF(asn = '', 'N/D', asn) AS asn_label,
+                IF(COALESCE(asn, '') = '', 'N/D', asn) AS asn_label,
                 COUNT(*) AS total_hits,
                 COUNT(DISTINCT ip_address) AS unique_ips,
                 GROUP_CONCAT(DISTINCT country_code ORDER BY country_code SEPARATOR ', ') AS countries,
                 MAX(created_at) AS last_hit
-             FROM `{$table}`
+             FROM `{$table}`{$where_sql}
              GROUP BY asn_label
              ORDER BY total_hits DESC",
             ARRAY_A
@@ -45,13 +64,15 @@ add_action( 'admin_init', function() {
             fputcsv(
                 $out,
                 [
-                    $r['asn_label'],
-                    $r['total_hits'],
-                    $r['unique_ips'],
-                    $r['countries'],
-                    $r['last_hit'],
+                    (string) ( $r['asn_label'] ?? 'N/D' ),
+                    (string) ( $r['total_hits'] ?? 0 ),
+                    (string) ( $r['unique_ips'] ?? 0 ),
+                    (string) ( $r['countries'] ?? '' ),
+                    (string) ( $r['last_hit'] ?? '' ),
                 ],
-                ';'
+                ';',
+                '"',
+                '\\'
             );
         }
 
@@ -59,7 +80,7 @@ add_action( 'admin_init', function() {
         exit;
     }
 
-    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Dirección IP', 'País', 'ASN / Proveedor', 'Tipo', 'Motivo', 'URL Atacada' ], ';' );
+    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Tipo', 'Motivo', 'URL Atacada' ], ';', '"', '\\' );
 
     $batch  = 2000;
     $offset = 0;
@@ -68,7 +89,7 @@ add_action( 'admin_init', function() {
         $rows = $wpdb->get_results(
             $wpdb->prepare(
                 "SELECT id, created_at, ip_address, country_code, asn, block_type, reason, request_uri
-                 FROM `{$table}`
+                 FROM `{$table}`{$where_sql}
                  ORDER BY id DESC
                  LIMIT %d OFFSET %d",
                 $batch,
@@ -85,16 +106,18 @@ add_action( 'admin_init', function() {
             fputcsv(
                 $out,
                 [
-                    $r['id'],
-                    $r['created_at'],
-                    $r['ip_address'],
-                    $r['country_code'],
-                    $r['asn'],
-                    $r['block_type'],
-                    $r['reason'],
-                    $r['request_uri'],
+                    (string) ( $r['id'] ?? '' ),
+                    (string) ( $r['created_at'] ?? '' ),
+                    (string) ( $r['ip_address'] ?? '' ),
+                    (string) ( $r['country_code'] ?? '' ),
+                    (string) ( $r['asn'] ?? '' ),
+                    (string) ( $r['block_type'] ?? '' ),
+                    (string) ( $r['reason'] ?? '' ),
+                    (string) ( $r['request_uri'] ?? '' ),
                 ],
-                ';'
+                ';',
+                '"',
+                '\\'
             );
         }
 

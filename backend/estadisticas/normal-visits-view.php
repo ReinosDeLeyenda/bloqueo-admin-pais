@@ -9,7 +9,7 @@ echo wp_kses_post( $notice );
         <label><input type="checkbox" name="bap_track_normal_visits" value="1" <?php checked( $tracking_on ); ?> /> <strong>Registrar visitas</strong></label>
         <label><input type="checkbox" name="bap_visits_exclude_seo" value="1" <?php checked( $excl_seo_on ); ?> /> Excluir bots SEO (Googlebot/Bingbot)</label>
         <button type="submit" name="bap_toggle_visits_tracking" class="button button-primary">Guardar</button>
-        <button type="submit" name="bap_export_visits_csv" class="button button-secondary">Exportar CSV</button>
+        <button type="submit" name="bap_export_visits_csv" value="1" class="button button-secondary">Exportar CSV</button>
         <button type="button" id="bap-btn-sync-dc-db" class="button button-secondary">Reclasificar historial (DB local)</button>
         <label style="font-size:12px;">Lote:
             <select id="bap-import-batch-size" style="font-weight:600;">

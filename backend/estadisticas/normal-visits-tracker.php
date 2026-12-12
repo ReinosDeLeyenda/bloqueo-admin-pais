@@ -40,7 +40,7 @@ function bap_maybe_create_visits_table() {
 add_action( 'admin_init', 'bap_maybe_create_visits_table' );
 
 add_action( 'admin_init', function() {
-    if ( empty( $_POST['bap_export_visits_csv'] ) ) {
+    if ( ! isset( $_POST['bap_export_visits_csv'] ) ) {
         return;
     }
     if ( ! current_user_can( 'manage_options' ) ) {
