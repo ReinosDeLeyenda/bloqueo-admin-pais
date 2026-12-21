@@ -16,28 +16,23 @@ function bap_maybe_create_visits_table() {
     global $wpdb;
     $table   = bap_get_visits_table_name();
     $charset = $wpdb->get_charset_collate();
-
-    $sql = "CREATE TABLE `{$table}` (
-        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-        ip_address varchar(45) NOT NULL,
-        country_code varchar(16) NOT NULL,
-        asn varchar(190) NOT NULL DEFAULT '',
-        is_dc tinyint(1) NOT NULL DEFAULT 0,
-        request_uri text NOT NULL,
-        referer text NOT NULL,
-        user_agent text NOT NULL,
-        created_at datetime NOT NULL,
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+    $sql = "CREATE TABLE IF NOT EXISTS `{$table}` (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        created_at DATETIME NOT NULL,
+        ip_address VARCHAR(45) NOT NULL,
+        country_code VARCHAR(10) NOT NULL DEFAULT '',
+        asn VARCHAR(191) NOT NULL DEFAULT '',
+        request_uri TEXT NOT NULL,
+        referer TEXT NOT NULL,
+        user_agent TEXT NOT NULL,
         PRIMARY KEY (id),
         KEY idx_created_at (created_at),
-        KEY idx_ip_address (ip_address),
-        KEY idx_is_dc (is_dc)
+        KEY idx_ip (ip_address)
     ) {$charset};";
-
-    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     dbDelta( $sql );
-    update_option( 'bap_visits_table_ver', '1.1' );
+    update_option( 'bap_visits_table_ver', '1.1', false );
 }
-add_action( 'admin_init', 'bap_maybe_create_visits_table' );
 
 add_action( 'admin_init', function() {
     if ( ! isset( $_POST['bap_export_visits_csv'] ) ) {
@@ -50,21 +45,45 @@ add_action( 'admin_init', function() {
 
     global $wpdb;
     $table    = bap_get_visits_table_name();
-    $use_gzip = function_exists( 'gzopen' );
+    $use_gzip = function_exists( 'deflate_init' ) && function_exists( 'deflate_add' );
     $filename = 'visitas-normales-' . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
 
     @set_time_limit( 0 );
+    @ini_set( 'zlib.output_compression', '0' );
     while ( ob_get_level() > 0 ) {
         ob_end_clean();
     }
     nocache_headers();
-    header( 'Content-Type: ' . ( $use_gzip ? 'application/x-gzip' : 'text/csv; charset=utf-8' ) );
+    header( 'Content-Type: ' . ( $use_gzip ? 'application/gzip' : 'text/csv; charset=utf-8' ) );
     header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
+    header( 'Content-Encoding: identity' );
     header( 'X-Accel-Buffering: no' );
 
-    $out = fopen( $use_gzip ? 'compress.zlib://php://output' : 'php://output', 'wb' );
-    fwrite( $out, "\xEF\xBB\xBF" );
-    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ], ';', '"', '\\' );
+    $ctx  = null;
+    $crc  = hash_init( 'crc32b' );
+    $size = 0;
+    if ( $use_gzip ) {
+        echo "\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03";
+        $ctx = deflate_init( ZLIB_ENCODING_RAW, [ 'level' => 6 ] );
+    }
+
+    $write_chunk = function( $str ) use ( $use_gzip, $ctx, $crc, &$size ) {
+        if ( '' === $str ) { return; }
+        if ( $use_gzip ) {
+            hash_update( $crc, $str );
+            $size += strlen( $str );
+            echo deflate_add( $ctx, $str, ZLIB_SYNC_FLUSH );
+        } else {
+            echo $str;
+        }
+    };
+
+    $tmp = fopen( 'php://temp', 'r+' );
+    fwrite( $tmp, "\xEF\xBB\xBF" );
+    fputcsv( $tmp, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ], ';', '"', '\\' );
+    rewind( $tmp );
+    $write_chunk( stream_get_contents( $tmp ) );
+    fclose( $tmp );
     flush();
 
     $batch   = 5000;
@@ -82,9 +101,10 @@ add_action( 'admin_init', function() {
         if ( empty( $rows ) ) {
             break;
         }
+        $tmp = fopen( 'php://temp', 'r+' );
         foreach ( $rows as $r ) {
             $last_id = (int) $r['id'];
-            fputcsv( $out, [
+            fputcsv( $tmp, [
                 (string) $last_id,
                 (string) ( $r['created_at'] ?? '' ),
                 (string) ( $r['ip_address'] ?? '' ),
@@ -95,9 +115,17 @@ add_action( 'admin_init', function() {
                 (string) ( $r['user_agent'] ?? '' ),
             ], ';', '"', '\\' );
         }
+        rewind( $tmp );
+        $write_chunk( stream_get_contents( $tmp ) );
+        fclose( $tmp );
         flush();
     }
-    fclose( $out );
+
+    if ( $use_gzip ) {
+        echo deflate_add( $ctx, '', ZLIB_FINISH );
+        $crc_bin = strrev( hash_final( $crc, true ) );
+        echo $crc_bin . pack( 'V', $size & 0xFFFFFFFF );
+    }
     exit;
 } );
 add_action( 'template_redirect', function() {
