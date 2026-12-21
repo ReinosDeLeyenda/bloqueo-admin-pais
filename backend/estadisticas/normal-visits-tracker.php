@@ -49,43 +49,55 @@ add_action( 'admin_init', function() {
     check_admin_referer( 'bap_visits_action' );
 
     global $wpdb;
-    $table = bap_get_visits_table_name();
-    $out   = fopen( 'php://temp/maxmemory:10485760', 'r+' );
-    fwrite( $out, "\xEF\xBB\xBF" );
-    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ], ';', '"', '\\' );
-
-    $batch  = 2000;
-    $offset = 0;
-    while ( true ) {
-        $rows = $wpdb->get_results(
-            $wpdb->prepare( "SELECT * FROM `{$table}` ORDER BY id DESC LIMIT %d OFFSET %d", $batch, $offset ),
-            ARRAY_A
-        );
-        if ( empty( $rows ) ) {
-            break;
-        }
-        foreach ( $rows as $r ) {
-            fputcsv( $out, [ $r['id'], $r['created_at'], $r['ip_address'], $r['country_code'], $r['asn'], $r['request_uri'], $r['referer'], $r['user_agent'] ], ';', '"', '\\' );
-        }
-        $offset += $batch;
-    }
-
-    rewind( $out );
-    $csv_data = stream_get_contents( $out );
-    fclose( $out );
-
-    $use_gzip = function_exists( 'gzencode' );
-    $payload  = $use_gzip ? gzencode( $csv_data, 6 ) : $csv_data;
+    $table    = bap_get_visits_table_name();
+    $use_gzip = function_exists( 'gzopen' );
     $filename = 'visitas-normales-' . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
 
+    @set_time_limit( 0 );
     while ( ob_get_level() > 0 ) {
         ob_end_clean();
     }
     nocache_headers();
     header( 'Content-Type: ' . ( $use_gzip ? 'application/x-gzip' : 'text/csv; charset=utf-8' ) );
     header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
-    header( 'Content-Length: ' . strlen( $payload ) );
-    echo $payload;
+    header( 'X-Accel-Buffering: no' );
+
+    $out = fopen( $use_gzip ? 'compress.zlib://php://output' : 'php://output', 'wb' );
+    fwrite( $out, "\xEF\xBB\xBF" );
+    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ], ';', '"', '\\' );
+    flush();
+
+    $batch   = 5000;
+    $last_id = PHP_INT_MAX;
+    while ( true ) {
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT id, created_at, ip_address, country_code, asn, request_uri, referer, user_agent
+                 FROM `{$table}` WHERE id < %d ORDER BY id DESC LIMIT %d",
+                $last_id,
+                $batch
+            ),
+            ARRAY_A
+        );
+        if ( empty( $rows ) ) {
+            break;
+        }
+        foreach ( $rows as $r ) {
+            $last_id = (int) $r['id'];
+            fputcsv( $out, [
+                (string) $last_id,
+                (string) ( $r['created_at'] ?? '' ),
+                (string) ( $r['ip_address'] ?? '' ),
+                (string) ( $r['country_code'] ?? '' ),
+                (string) ( $r['asn'] ?? '' ),
+                (string) ( $r['request_uri'] ?? '' ),
+                (string) ( $r['referer'] ?? '' ),
+                (string) ( $r['user_agent'] ?? '' ),
+            ], ';', '"', '\\' );
+        }
+        flush();
+    }
+    fclose( $out );
     exit;
 } );
 add_action( 'template_redirect', function() {
