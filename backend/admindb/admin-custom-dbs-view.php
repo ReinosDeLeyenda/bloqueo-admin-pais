@@ -10,22 +10,37 @@ function bap_render_custom_dbs_section() {
         <h2 style="margin-top:0;">Bases de Datos Personalizadas (IPs / Rangos CIDR)</h2>
         <p class="description">Añade tus propias listas externas por <strong>URL</strong> (se actualizarán también con el cron automático) o sube archivos locales (<code>.txt</code>, <code>.netset</code>, <code>.csv</code>, <code>.json</code>, <code>.gz</code>) para bloquear amenazas o permitir redes de confianza.</p>
 
+                <?php
+        $presets_list  = function_exists( 'bap_get_custom_db_presets' ) ? bap_get_custom_db_presets() : [];
+        $existing_urls = array_column( $dbs, 'url' );
+        $all_installed = ! empty( $presets_list );
+        foreach ( $presets_list as $p_cfg ) {
+            if ( ! in_array( $p_cfg['url'], $existing_urls, true ) ) {
+                $all_installed = false;
+                break;
+            }
+        }
+        ?>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 6px 0;">
-            <strong style="font-size:12px;">Añadir presets gratuitos en 1 clic:</strong>
+            <strong style="font-size:12px;">Presets gratuitos en 1 clic:</strong>
+            <?php foreach ( $presets_list as $pk => $pcfg ) :
+                $is_added = in_array( $pcfg['url'], $existing_urls, true );
+                $btn_css  = $is_added ? 'background:#00a32a;border-color:#008a20;color:#fff;font-weight:600;' : '';
+            ?>
+                <form method="post" style="display:inline;">
+                    <?php wp_nonce_field( 'bap_db_action' ); ?>
+                    <input type="hidden" name="bap_cdb_preset" value="<?php echo esc_attr( $pk ); ?>" />
+                    <button type="submit" name="bap_add_custom_db_preset" class="button button-secondary button-small" style="<?php echo esc_attr( $btn_css ); ?>">
+                        <?php echo $is_added ? '✓ ' : '+ '; ?><?php echo esc_html( $pcfg['label'] ); ?>
+                    </button>
+                </form>
+            <?php endforeach; ?>
             <form method="post" style="display:inline;">
                 <?php wp_nonce_field( 'bap_db_action' ); ?>
-                <input type="hidden" name="bap_cdb_preset" value="vpn" />
-                <button type="submit" name="bap_add_custom_db_preset" class="button button-secondary button-small">+ VPNs Comerciales (Admin)</button>
-            </form>
-            <form method="post" style="display:inline;">
-                <?php wp_nonce_field( 'bap_db_action' ); ?>
-                <input type="hidden" name="bap_cdb_preset" value="datacenter" />
-                <button type="submit" name="bap_add_custom_db_preset" class="button button-secondary button-small">+ Datacenters / Cloud (Admin)</button>
-            </form>
-            <form method="post" style="display:inline;">
-                <?php wp_nonce_field( 'bap_db_action' ); ?>
-                <input type="hidden" name="bap_cdb_preset" value="proxies" />
-                <button type="submit" name="bap_add_custom_db_preset" class="button button-secondary button-small">+ Proxies Abiertos (Admin y Web)</button>
+                <input type="hidden" name="bap_cdb_preset" value="all" />
+                <button type="submit" name="bap_add_custom_db_preset" class="button button-small" style="<?php echo $all_installed ? 'background:#00a32a;border-color:#008a20;color:#fff;font-weight:600;' : 'background:#2271b1;border-color:#135e96;color:#fff;font-weight:600;'; ?>">
+                    <?php echo $all_installed ? '✓ Todas las recomendables añadidas' : '+ Añadir todas las recomendables'; ?>
+                </button>
             </form>
         </div>
 
