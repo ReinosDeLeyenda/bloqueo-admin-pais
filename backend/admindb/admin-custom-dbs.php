@@ -136,6 +136,35 @@ function bap_handle_custom_db_actions() {
             : '<div class="notice notice-success is-dismissible"><p><strong>¡Archivo importado correctamente (' . number_format_i18n( $res ) . ' entradas)!</strong></p></div>';
     }
 
+    if ( isset( $_POST['bap_edit_custom_db_meta'] ) ) {
+        $id = sanitize_key( $_POST['bap_cdb_id'] ?? '' );
+        if ( isset( $dbs[ $id ] ) ) {
+            $new_act   = sanitize_key( $_POST['bap_cdb_action'] ?? ( $dbs[ $id ]['action'] ?? 'block' ) );
+            $new_scope = sanitize_key( $_POST['bap_cdb_scope'] ?? ( $dbs[ $id ]['scope'] ?? 'both' ) );
+            if ( in_array( $new_act, [ 'block', 'allow' ], true ) ) {
+                $dbs[ $id ]['action'] = $new_act;
+            }
+            if ( in_array( $new_scope, [ 'both', 'admin', 'web' ], true ) ) {
+                $dbs[ $id ]['scope'] = $new_scope;
+            }
+            update_option( 'bap_custom_dbs', $dbs );
+            return '
+<
+div class="notice notice-success is-dismissible"
+>
+<
+p
+>
+Accion y ambito actualizados.
+<
+/p
+>
+<
+/div
+>
+';
+        }
+    }
     if ( isset( $_POST['bap_toggle_custom_db'] ) ) {
         $id = sanitize_key( $_POST['bap_cdb_id'] ?? '' );
         if ( isset( $dbs[ $id ] ) ) {

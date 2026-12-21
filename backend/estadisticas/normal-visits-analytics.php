@@ -438,6 +438,7 @@ function bap_is_ip_datacenter_or_cloud( $ip, $asn = '', $ua = '' ) {
         'AS20473'  => true, // Vultr / Constant Co.
         'AS199457' => true, // SolidCore Hosting LTD
         'AS8075'   => true, // Microsoft Azure
+        'AS50300'  => true, // CustodianDC Limited
     ];
 
     $asn_str = trim( (string) $asn );
