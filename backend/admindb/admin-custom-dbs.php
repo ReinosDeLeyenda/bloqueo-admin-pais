@@ -18,6 +18,47 @@ function bap_install_uploaded_custom_db_file( $id, array $file ) {
     return bap_install_custom_db_from_file( $id, $tmp );
 }
 
+function bap_get_custom_db_presets() {
+    $gh_raw = 'https://' . implode( '.', [ 'raw', 'githubusercontent', 'com' ] ) . '/';
+    return [
+        'vpn'        => [
+            'label'  => 'VPNs Comerciales (Admin)',
+            'name'   => 'VPNs Comerciales (X4BNet)',
+            'url'    => $gh_raw . implode( '/', [ 'X4BNet', 'lists_vpn', 'main', 'output', 'vpn', 'ipv4.txt' ] ),
+            'action' => 'block',
+            'scope'  => 'admin',
+        ],
+        'datacenter' => [
+            'label'  => 'Datacenters / Cloud (Admin)',
+            'name'   => 'Datacenters / Cloud (X4BNet)',
+            'url'    => $gh_raw . implode( '/', [ 'X4BNet', 'lists_vpn', 'main', 'output', 'datacenter', 'ipv4.txt' ] ),
+            'action' => 'block',
+            'scope'  => 'admin',
+        ],
+        'proxies'    => [
+            'label'  => 'Proxies Abiertos (Admin y Web)',
+            'name'   => 'Proxies Abiertos (FireHOL)',
+            'url'    => $gh_raw . implode( '/', [ 'firehol', 'blocklist-ipsets', 'master', 'firehol_proxies.netset' ] ),
+            'action' => 'block',
+            'scope'  => 'both',
+        ],
+        'ipsum3'     => [
+            'label'  => 'IPsum Nivel 3 (Admin y Web)',
+            'name'   => 'ipsum level 3',
+            'url'    => $gh_raw . implode( '/', [ 'stamparm', 'ipsum', 'master', 'levels', '3.txt' ] ),
+            'action' => 'block',
+            'scope'  => 'both',
+        ],
+        'firehol2'   => [
+            'label'  => 'FireHOL Level 2 (Admin y Web)',
+            'name'   => 'FireHOL Level 2 (Ataques 48h)',
+            'url'    => $gh_raw . implode( '/', [ 'firehol', 'blocklist-ipsets', 'master', 'firehol_level2.netset' ] ),
+            'action' => 'block',
+            'scope'  => 'both',
+        ],
+    ];
+}
+
 function bap_handle_custom_db_actions() {
     if ( ! current_user_can( 'manage_options' ) ) {
         return '';
@@ -29,56 +70,46 @@ function bap_handle_custom_db_actions() {
     $dbs = bap_get_custom_dbs();
 
     if ( isset( $_POST['bap_add_custom_db_preset'] ) ) {
-        $gh_raw  = 'https://' . implode( '.', [ 'raw', 'githubusercontent', 'com' ] ) . '/';
-        $presets = [
-            'vpn'        => [
-                'name'   => 'VPNs Comerciales (X4BNet)',
-                'url'    => $gh_raw . implode( '/', [ 'X4BNet', 'lists_vpn', 'main', 'output', 'vpn', 'ipv4.txt' ] ),
-                'action' => 'block',
-                'scope'  => 'admin',
-            ],
-            'datacenter' => [
-                'name'   => 'Datacenters / Cloud (X4BNet)',
-                'url'    => $gh_raw . implode( '/', [ 'X4BNet', 'lists_vpn', 'main', 'output', 'datacenter', 'ipv4.txt' ] ),
-                'action' => 'block',
-                'scope'  => 'admin',
-            ],
-            'proxies'    => [
-                'name'   => 'Proxies Abiertos (FireHOL)',
-                'url'    => $gh_raw . implode( '/', [ 'firehol', 'blocklist-ipsets', 'master', 'firehol_proxies.netset' ] ),
-                'action' => 'block',
-                'scope'  => 'both',
-            ],
-        ];
+        $presets = function_exists( 'bap_get_custom_db_presets' ) ? bap_get_custom_db_presets() : [];
+        $pkey    = sanitize_key( $_POST['bap_cdb_preset'] ?? '' );
+        $targets = ( 'all' === $pkey ) ? $presets : ( isset( $presets[ $pkey ] ) ? [ $pkey => $presets[ $pkey ] ] : [] );
 
-        $pkey = sanitize_key( $_POST['bap_cdb_preset'] ?? '' );
-        if ( ! isset( $presets[ $pkey ] ) ) {
+        if ( empty( $targets ) ) {
             return '';
         }
 
-        $cfg = $presets[ $pkey ];
-        foreach ( $dbs as $existing ) {
-            if ( ( $existing['url'] ?? '' ) === $cfg['url'] ) {
-                return '<div class="notice notice-info is-dismissible"><p>La lista <strong>' . esc_html( $cfg['name'] ) . '</strong> ya estaba añadida.</p></div>';
+        $existing_urls = array_column( $dbs, 'url' );
+        $added_cnt     = 0;
+        $total_items   = 0;
+
+        foreach ( $targets as $cfg ) {
+            if ( in_array( $cfg['url'], $existing_urls, true ) ) {
+                continue;
             }
+            $id         = 'cdb_' . substr( md5( uniqid( '', true ) ), 0, 8 );
+            $dbs[ $id ] = [
+                'name'         => $cfg['name'],
+                'url'          => $cfg['url'],
+                'action'       => $cfg['action'],
+                'scope'        => $cfg['scope'],
+                'enabled'      => '1',
+                'count'        => 0,
+                'last_updated' => '',
+            ];
+            update_option( 'bap_custom_dbs', $dbs );
+            $res = bap_download_custom_db( $id );
+            $added_cnt++;
+            if ( ! is_wp_error( $res ) ) {
+                $total_items += (int) $res;
+            }
+            $dbs = bap_get_custom_dbs();
         }
 
-        $id         = 'cdb_' . substr( md5( uniqid( '', true ) ), 0, 8 );
-        $dbs[ $id ] = [
-            'name'         => $cfg['name'],
-            'url'          => $cfg['url'],
-            'action'       => $cfg['action'],
-            'scope'        => $cfg['scope'],
-            'enabled'      => '1',
-            'count'        => 0,
-            'last_updated' => '',
-        ];
-        update_option( 'bap_custom_dbs', $dbs );
+        if ( 0 === $added_cnt ) {
+            return '<div class="notice notice-info is-dismissible"><p>Todas las listas seleccionadas ya estaban añadidas.</p></div>';
+        }
 
-        $res = bap_download_custom_db( $id );
-        return is_wp_error( $res )
-            ? '<div class="notice notice-warning is-dismissible"><p>Lista <strong>' . esc_html( $cfg['name'] ) . '</strong> añadida, pero falló la descarga inicial: ' . esc_html( $res->get_error_message() ) . '</p></div>'
-            : '<div class="notice notice-success is-dismissible"><p><strong>¡Preset "' . esc_html( $cfg['name'] ) . '" instalado (' . number_format_i18n( $res ) . ' rangos CIDR)!</strong></p></div>';
+        return '<div class="notice notice-success is-dismissible"><p><strong>' . (int) $added_cnt . ' lista(s) instalada(s) (' . number_format_i18n( $total_items ) . ' entradas cargadas).</strong></p></div>';
     }
 
     if ( isset( $_POST['bap_add_custom_db'] ) ) {
