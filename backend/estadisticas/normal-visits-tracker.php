@@ -50,16 +50,9 @@ add_action( 'admin_init', function() {
 
     global $wpdb;
     $table = bap_get_visits_table_name();
-    if ( function_exists( 'bap_send_download_headers' ) ) {
-        bap_send_download_headers( 'visitas-normales-' . wp_date( 'Y-m-d-His' ) . '.csv', 'text/csv' );
-    } else {
-        header( 'Content-Type: text/csv; charset=utf-8' );
-        header( 'Content-Disposition: attachment; filename="visitas-normales.csv"' );
-    }
-
-    $out = fopen( 'php://output', 'w' );
+    $out   = fopen( 'php://temp/maxmemory:10485760', 'r+' );
     fwrite( $out, "\xEF\xBB\xBF" );
-    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ], ';' );
+    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ], ';', '"', '\\' );
 
     $batch  = 2000;
     $offset = 0;
@@ -72,12 +65,27 @@ add_action( 'admin_init', function() {
             break;
         }
         foreach ( $rows as $r ) {
-            fputcsv( $out, [ $r['id'], $r['created_at'], $r['ip_address'], $r['country_code'], $r['asn'], $r['request_uri'], $r['referer'], $r['user_agent'] ], ';' );
+            fputcsv( $out, [ $r['id'], $r['created_at'], $r['ip_address'], $r['country_code'], $r['asn'], $r['request_uri'], $r['referer'], $r['user_agent'] ], ';', '"', '\\' );
         }
-        flush();
         $offset += $batch;
     }
+
+    rewind( $out );
+    $csv_data = stream_get_contents( $out );
     fclose( $out );
+
+    $use_gzip = function_exists( 'gzencode' );
+    $payload  = $use_gzip ? gzencode( $csv_data, 6 ) : $csv_data;
+    $filename = 'visitas-normales-' . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
+
+    while ( ob_get_level() > 0 ) {
+        ob_end_clean();
+    }
+    nocache_headers();
+    header( 'Content-Type: ' . ( $use_gzip ? 'application/x-gzip' : 'text/csv; charset=utf-8' ) );
+    header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
+    header( 'Content-Length: ' . strlen( $payload ) );
+    echo $payload;
     exit;
 } );
 add_action( 'template_redirect', function() {
