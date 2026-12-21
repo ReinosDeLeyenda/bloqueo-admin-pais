@@ -80,6 +80,8 @@ add_action( 'admin_init', function() {
         'default'           => 'none',
     ] );
 
+    register_setting( 'bap_notify_settings_group', 'bap_login_notify_skip_same_ip', [         'sanitize_callback' => $bool_cb,         'default'           => '1',     ] );
+
     $booleans = [
         'bap_session_hijack_shield'   => '0',
         'bap_magic_login_enabled'     => '0',

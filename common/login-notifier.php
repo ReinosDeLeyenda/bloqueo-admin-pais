@@ -193,5 +193,13 @@ add_action( 'wp_login', function( $user_login, $user ) {
     if ( function_exists( 'bap_2fa_user_requires_2fa' ) && bap_2fa_user_requires_2fa( $user ) && ! bap_2fa_is_trusted_device( $user->ID ) ) {
         return;
     }
+    $cur_ip  = function_exists( 'bap_get_user_ip' ) ? (string) bap_get_user_ip() : '';
+    $prev_ip = (string) get_user_meta( $user->ID, '_bap_last_login_ip', true );
+    if ( '' !== $cur_ip ) {
+        update_user_meta( $user->ID, '_bap_last_login_ip', $cur_ip );
+    }
+    if ( '1' === (string) get_option( 'bap_login_notify_skip_same_ip', '1' ) && '' !== $cur_ip && $cur_ip === $prev_ip ) {
+        return;
+    }
     bap_send_successful_login_alert( $user, false );
 }, 20, 2 );

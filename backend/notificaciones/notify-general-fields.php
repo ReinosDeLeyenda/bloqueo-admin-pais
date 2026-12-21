@@ -45,14 +45,7 @@ function bap_render_only_notify_fields() {
             }
             $wp_users = get_users( [ 'fields' => [ 'ID', 'user_login', 'display_name' ], 'orderby' => 'login', 'order' => 'ASC' ] );
             ?>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-                <select name="bap_login_notify_channel">
-                    <option value="none" <?php selected( $login_ch, 'none' ); ?>>Desactivado</option>
-                    <option value="email" <?php selected( $login_ch, 'email' ); ?>>Email</option>
-                    <option value="telegram" <?php selected( $login_ch, 'telegram' ); ?>>Telegram</option>
-                    <option value="both" <?php selected( $login_ch, 'both' ); ?>>Telegram y Email</option>
-                </select>
-            </div>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">                 <select name="bap_login_notify_channel">                     <option value="none" <?php selected( $login_ch, 'none' ); ?>>Desactivado</option>                     <option value="email" <?php selected( $login_ch, 'email' ); ?>>Email</option>                     <option value="telegram" <?php selected( $login_ch, 'telegram' ); ?>>Telegram</option>                     <option value="both" <?php selected( $login_ch, 'both' ); ?>>Telegram y Email</option>                 </select>                 <label style="display:inline-flex;align-items:center;gap:6px;font-weight:500;">                     <input type="checkbox" name="bap_login_notify_skip_same_ip" value="1" <?php checked( '1', (string) get_option( 'bap_login_notify_skip_same_ip', '1' ) ); ?> />                     No mandar aviso si la IP coincide con la anterior                 </label>             </div>
 
             <div id="bap-login-routes-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
                 <?php foreach ( $routes as $r ) :
