@@ -27,27 +27,11 @@ add_action( 'admin_init', function() {
         $where_sql = " WHERE block_type = 'web'";
     }
 
-    $prefix   = $is_asn ? 'resumen-asn-' : 'ataques-bloqueados-';
-    $use_gzip = function_exists( 'gzopen' );
-    $filename = $prefix . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
-
-    if ( function_exists( 'bap_send_download_headers' ) ) {
-        bap_send_download_headers( $filename, $use_gzip ? 'application/gzip' : 'text/csv' );
-    } else {
-        while ( ob_get_level() > 0 ) {
-            ob_end_clean();
-        }
-        nocache_headers();
-        header( 'Content-Type: ' . ( $use_gzip ? 'application/gzip' : 'text/csv; charset=utf-8' ) );
-        header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
-    }
-
-    $out = fopen( $use_gzip ? 'compress.zlib://php://output' : 'php://output', 'w' );
+    $out = fopen( 'php://temp/maxmemory:10485760', 'r+' );
     fwrite( $out, "\xEF\xBB\xBF" );
 
     if ( $is_asn ) {
         fputcsv( $out, [ 'ASN / Proveedor', 'Total Intentos', 'IPs Unicas', 'Paises', 'Ultimo Intento' ], ';', '"', '\\' );
-
         $rows = $wpdb->get_results(
             "SELECT
                 IF(COALESCE(asn, '') = '', 'N/D', asn) AS asn_label,
@@ -60,53 +44,36 @@ add_action( 'admin_init', function() {
              ORDER BY total_hits DESC",
             ARRAY_A
         );
-
         foreach ( (array) $rows as $r ) {
-            fputcsv(
-                $out,
-                [
-                    (string) ( $r['asn_label'] ?? 'N/D' ),
-                    (string) ( $r['total_hits'] ?? 0 ),
-                    (string) ( $r['unique_ips'] ?? 0 ),
-                    (string) ( $r['countries'] ?? '' ),
-                    (string) ( $r['last_hit'] ?? '' ),
-                ],
-                ';',
-                '"',
-                '\\'
+            fputcsv( $out, [
+                (string) ( $r['asn_label'] ?? 'N/D' ),
+                (string) ( $r['total_hits'] ?? 0 ),
+                (string) ( $r['unique_ips'] ?? 0 ),
+                (string) ( $r['countries'] ?? '' ),
+                (string) ( $r['last_hit'] ?? '' ),
+            ], ';', '"', '\\' );
+        }
+    } else {
+        fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Tipo', 'Motivo', 'URL Atacada' ], ';', '"', '\\' );
+        $batch  = 2000;
+        $offset = 0;
+        while ( true ) {
+            $rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT id, created_at, ip_address, country_code, asn, block_type, reason, request_uri
+                     FROM `{$table}`{$where_sql}
+                     ORDER BY id DESC
+                     LIMIT %d OFFSET %d",
+                    $batch,
+                    $offset
+                ),
+                ARRAY_A
             );
-        }
-
-        fclose( $out );
-        exit;
-    }
-
-    fputcsv( $out, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Tipo', 'Motivo', 'URL Atacada' ], ';', '"', '\\' );
-
-    $batch  = 2000;
-    $offset = 0;
-
-    while ( true ) {
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT id, created_at, ip_address, country_code, asn, block_type, reason, request_uri
-                 FROM `{$table}`{$where_sql}
-                 ORDER BY id DESC
-                 LIMIT %d OFFSET %d",
-                $batch,
-                $offset
-            ),
-            ARRAY_A
-        );
-
-        if ( empty( $rows ) ) {
-            break;
-        }
-
-        foreach ( $rows as $r ) {
-            fputcsv(
-                $out,
-                [
+            if ( empty( $rows ) ) {
+                break;
+            }
+            foreach ( $rows as $r ) {
+                fputcsv( $out, [
                     (string) ( $r['id'] ?? '' ),
                     (string) ( $r['created_at'] ?? '' ),
                     (string) ( $r['ip_address'] ?? '' ),
@@ -115,17 +82,28 @@ add_action( 'admin_init', function() {
                     (string) ( $r['block_type'] ?? '' ),
                     (string) ( $r['reason'] ?? '' ),
                     (string) ( $r['request_uri'] ?? '' ),
-                ],
-                ';',
-                '"',
-                '\\'
-            );
+                ], ';', '"', '\\' );
+            }
+            $offset += $batch;
         }
-
-        flush();
-        $offset += $batch;
     }
 
+    rewind( $out );
+    $csv_data = stream_get_contents( $out );
     fclose( $out );
+
+    $use_gzip = function_exists( 'gzencode' );
+    $payload  = $use_gzip ? gzencode( $csv_data, 6 ) : $csv_data;
+    $prefix   = $is_asn ? 'resumen-asn-' : 'ataques-bloqueados-';
+    $filename = $prefix . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
+
+    while ( ob_get_level() > 0 ) {
+        ob_end_clean();
+    }
+    nocache_headers();
+    header( 'Content-Type: ' . ( $use_gzip ? 'application/x-gzip' : 'text/csv; charset=utf-8' ) );
+    header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
+    header( 'Content-Length: ' . strlen( $payload ) );
+    echo $payload;
     exit;
 });
