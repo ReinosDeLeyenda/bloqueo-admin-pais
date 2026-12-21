@@ -44,9 +44,13 @@ add_action( 'admin_init', function() {
     check_admin_referer( 'bap_visits_action' );
 
     global $wpdb;
-    $table    = bap_get_visits_table_name();
-    $use_gzip = function_exists( 'deflate_init' ) && function_exists( 'deflate_add' );
-    $filename = 'visitas-normales-' . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
+    $table       = bap_get_visits_table_name();
+    $export_mode = sanitize_key( wp_unslash( $_POST['bap_export_visits_csv'] ?? 'isp' ) );
+    $is_dc_mode  = ( 'dc' === $export_mode );
+    $dc_where    = $is_dc_mode ? ' AND is_dc = 1' : ' AND is_dc = 0';
+    $file_prefix = $is_dc_mode ? 'bots-cloud-' : 'visitas-normales-';
+    $use_gzip    = function_exists( 'deflate_init' ) && function_exists( 'deflate_add' );
+    $filename    = $file_prefix . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
 
     @set_time_limit( 0 );
     @ini_set( 'zlib.output_compression', '0' );
@@ -96,7 +100,7 @@ add_action( 'admin_init', function() {
         $rows = $wpdb->get_results(
             $wpdb->prepare(
                 "SELECT id, created_at, ip_address, country_code, asn, request_uri, referer, user_agent
-                 FROM `{$table}` WHERE id < %d ORDER BY id DESC LIMIT %d",
+                 FROM `{$table}` WHERE id < %d{$dc_where} ORDER BY id DESC LIMIT %d",
                 $last_id,
                 $batch
             ),
