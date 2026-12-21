@@ -415,11 +415,53 @@ function bap_load_dc_cidr_buckets() {
     return $buckets;
 }
 
-function bap_is_ip_datacenter_or_cloud( $ip, $asn = '' ) {
-    if ( '' !== (string) $asn && preg_match( '/^(AS\d+)/i', trim( (string) $asn ), $m ) ) {
-        $asns = bap_load_dc_asns_map();
-        if ( isset( $asns[ strtoupper( $m[1] ) ] ) ) { return true; }
+function bap_is_ip_datacenter_or_cloud( $ip, $asn = '', $ua = '' ) {
+    static $extra_dc_asns = [
+        'AS48090'  => true, // TECHOFF SRV LIMITED
+        'AS16509'  => true, // Amazon AWS
+        'AS14618'  => true, // Amazon AWS
+        'AS136907' => true, // Huawei Cloud
+        'AS396982' => true, // Google Cloud / LLC
+        'AS43515'  => true, // Google Ireland / Cloud
+        'AS24940'  => true, // Hetzner
+        'AS213230' => true, // Hetzner
+        'AS32934'  => true, // Facebook / Meta
+        'AS63293'  => true, // Facebook / Meta
+        'AS54115'  => true, // Facebook / Meta
+        'AS31898'  => true, // Oracle Cloud
+        'AS218785' => true, // TC DATACENTER LIMITED
+        'AS202412' => true, // Omegatech LTD
+        'AS51167'  => true, // Contabo
+        'AS206092' => true, // F.N.S. HOLDINGS LIMITED
+        'AS153947' => true, // FAST ZONE IT
+        'AS29484'  => true, // Ruhr-Universitaet Bochum
+        'AS20473'  => true, // Vultr / Constant Co.
+        'AS199457' => true, // SolidCore Hosting LTD
+        'AS8075'   => true, // Microsoft Azure
+    ];
+
+    $asn_str = trim( (string) $asn );
+    if ( '' !== $asn_str ) {
+        if ( preg_match( '/^(AS\d+)/i', $asn_str, $m ) ) {
+            $asn_num = strtoupper( $m[1] );
+            if ( isset( $extra_dc_asns[ $asn_num ] ) ) {
+                return true;
+            }
+            $asns = bap_load_dc_asns_map();
+            if ( isset( $asns[ $asn_num ] ) ) {
+                return true;
+            }
+        }
+        if ( preg_match( '/\b(DATACENTER|DATA\s*CENTER|HOSTING|SERVER|SRV\s+LIMITED|CLOUD|HUAWEI|HETZNER|CONTABO|DIGITALOCEAN|LINODE|OVH|VULTR|ORACLE|AMAZON|AWS|MICROSOFT|AZURE|FACEBOOK|META\s+PLATFORMS|UNIVERSITAET|UNIVERSITY)\b/i', $asn_str ) ) {
+            return true;
+        }
     }
+
+    $ua_str = trim( (string) $ua );
+    if ( '' !== $ua_str && preg_match( '/(facebookexternalhit|Facebot|Meta-ExternalAgent|Meta-ExternalFetcher|RiverBot|SofyaBot|br-crawler|WebSiphon|serpstatbot|Software\s+Security\s+Research|Googlebot|Bingbot|DuckDuckBot|Applebot|Baiduspider|YandexBot|AhrefsBot|SemrushBot|MJ12bot|DotBot|Bytespider|GPTBot|ClaudeBot|CCBot|Amazonbot|PetalBot|YisouSpider|Sogou|crawler|spider|scraper|bot\/|bot\b)/i', $ua_str ) ) {
+        return true;
+    }
+
     if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
         if ( function_exists( 'bap_is_tor_exit_node' ) && bap_is_tor_exit_node( $ip ) ) { return true; }
         if ( function_exists( 'bap_is_in_firehol' ) && false !== bap_is_in_firehol( $ip ) ) { return true; }

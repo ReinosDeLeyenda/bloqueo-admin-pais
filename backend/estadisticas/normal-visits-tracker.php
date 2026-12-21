@@ -173,7 +173,7 @@ add_action( 'template_redirect', function() {
             'ip_address'   => $ip,
             'country_code' => $country,
             'asn'          => $asn,
-            'is_dc'        => ( function_exists( 'bap_is_ip_datacenter_or_cloud' ) && bap_is_ip_datacenter_or_cloud( $ip, $asn ) ) ? 1 : 0,
+            'is_dc'        => ( function_exists( 'bap_is_ip_datacenter_or_cloud' ) && bap_is_ip_datacenter_or_cloud( $ip, $asn, $ua ) ) ? 1 : 0,
             'request_uri'  => $uri ?: '/',
             'referer'      => $ref,
             'user_agent'   => $ua,
@@ -308,7 +308,7 @@ add_action( 'wp_ajax_bap_reclassify_visits_step', function() {
     $table   = bap_get_visits_table_name();
     $last_id = max( 0, (int) ( $_POST['last_id'] ?? 0 ) );
     $total   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
-    $rows    = $wpdb->get_results( $wpdb->prepare( "SELECT id, ip_address, asn, is_dc FROM `{$table}` WHERE id > %d ORDER BY id ASC LIMIT 2500", $last_id ), ARRAY_A );
+    $rows    = $wpdb->get_results( $wpdb->prepare( "SELECT id, ip_address, asn, user_agent, is_dc FROM `{$table}` WHERE id > %d ORDER BY id ASC LIMIT 2500", $last_id ), ARRAY_A );
 
     if ( empty( $rows ) ) {
         wp_send_json_success( [ 'done' => true, 'last_id' => $last_id, 'processed' => 0, 'total' => $total ] );
@@ -318,7 +318,7 @@ add_action( 'wp_ajax_bap_reclassify_visits_step', function() {
     foreach ( $rows as $r ) {
         $id     = (int) $r['id'];
         $max_id = max( $max_id, $id );
-        $is_dc  = bap_is_ip_datacenter_or_cloud( (string) $r['ip_address'], (string) $r['asn'] ) ? 1 : 0;
+        $is_dc  = bap_is_ip_datacenter_or_cloud( (string) $r['ip_address'], (string) $r['asn'], (string) ( $r['user_agent'] ?? '' ) ) ? 1 : 0;
         if ( $is_dc !== (int) $r['is_dc'] ) {
             if ( 1 === $is_dc ) { $dc_ids[] = $id; } else { $isp_ids[] = $id; }
         }
