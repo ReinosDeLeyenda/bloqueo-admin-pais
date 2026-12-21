@@ -78,12 +78,16 @@ add_action( 'admin_init', function() {
         }
     };
 
-    $tmp = fopen( 'php://temp', 'r+' );
-    fwrite( $tmp, "\xEF\xBB\xBF" );
-    fputcsv( $tmp, [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ], ';', '"', '\\' );
-    rewind( $tmp );
-    $write_chunk( stream_get_contents( $tmp ) );
-    fclose( $tmp );
+    $to_csv_line = static function( array $fields ) {
+        $escaped = [];
+        foreach ( $fields as $f ) {
+            $v = str_replace( [ "\r\n", "\r", "\n" ], ' ', (string) $f );
+            $escaped[] = '"' . str_replace( '"', '""', $v ) . '"';
+        }
+        return implode( ';', $escaped ) . "\r\n";
+    };
+
+    $write_chunk( "\xEF\xBB\xBF" . $to_csv_line( [ 'ID', 'Fecha y Hora', 'Direccion IP', 'Pais', 'ASN / Proveedor', 'Pagina Visitada', 'Referer', 'User-Agent' ] ) );
     flush();
 
     $batch   = 5000;
@@ -101,10 +105,10 @@ add_action( 'admin_init', function() {
         if ( empty( $rows ) ) {
             break;
         }
-        $tmp = fopen( 'php://temp', 'r+' );
+        $buf = '';
         foreach ( $rows as $r ) {
             $last_id = (int) $r['id'];
-            fputcsv( $tmp, [
+            $buf    .= $to_csv_line( [
                 (string) $last_id,
                 (string) ( $r['created_at'] ?? '' ),
                 (string) ( $r['ip_address'] ?? '' ),
@@ -113,11 +117,10 @@ add_action( 'admin_init', function() {
                 (string) ( $r['request_uri'] ?? '' ),
                 (string) ( $r['referer'] ?? '' ),
                 (string) ( $r['user_agent'] ?? '' ),
-            ], ';', '"', '\\' );
+            ] );
         }
-        rewind( $tmp );
-        $write_chunk( stream_get_contents( $tmp ) );
-        fclose( $tmp );
+        $write_chunk( $buf );
+        unset( $buf );
         flush();
     }
 
