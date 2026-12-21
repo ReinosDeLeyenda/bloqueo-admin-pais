@@ -28,20 +28,21 @@ add_action( 'admin_init', function() {
     }
 
     $prefix   = $is_asn ? 'resumen-asn-' : 'ataques-bloqueados-';
-    $filename = $prefix . wp_date( 'Y-m-d-His' ) . '.csv';
+    $use_gzip = function_exists( 'gzopen' );
+    $filename = $prefix . wp_date( 'Y-m-d-His' ) . ( $use_gzip ? '.csv.gz' : '.csv' );
 
     if ( function_exists( 'bap_send_download_headers' ) ) {
-        bap_send_download_headers( $filename, 'text/csv' );
+        bap_send_download_headers( $filename, $use_gzip ? 'application/gzip' : 'text/csv' );
     } else {
         while ( ob_get_level() > 0 ) {
             ob_end_clean();
         }
         nocache_headers();
-        header( 'Content-Type: text/csv; charset=utf-8' );
+        header( 'Content-Type: ' . ( $use_gzip ? 'application/gzip' : 'text/csv; charset=utf-8' ) );
         header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
     }
 
-    $out = fopen( 'php://output', 'w' );
+    $out = fopen( $use_gzip ? 'compress.zlib://php://output' : 'php://output', 'w' );
     fwrite( $out, "\xEF\xBB\xBF" );
 
     if ( $is_asn ) {
