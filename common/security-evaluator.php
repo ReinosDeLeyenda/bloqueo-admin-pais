@@ -33,7 +33,7 @@ function bap_build_single_condition_check( $key, $ip, $country, array $profile, 
         $score = bap_get_abuseipdb_score( $ip, $allow_live_api );
         $fail  = ( null !== $score && $score >= $min_risk );
         if ( $fail && $auto_ban_abuse ) {
-            bap_add_ip_to_blacklist( $ip, true );
+            bap_add_ip_to_blacklist( $ip, ( (int) $score < 100 ) );
         }
         return [
             'pass'   => ! $fail,
