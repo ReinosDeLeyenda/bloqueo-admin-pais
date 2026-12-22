@@ -77,14 +77,19 @@ function bap_render_condition_card( $key, array $current ) {
                 <option value="block" <?php selected( $current['asn_mode'], 'block' ); ?>>BLOQUEAR los ASNs indicados</option>
                 <option value="allow" <?php selected( $current['asn_mode'], 'allow' ); ?>>PERMITIR solo los ASNs indicados</option>
             </select><br>
-            <textarea name="bap_rule_asns" rows="2" class="large-text code" placeholder="Ej. AS12345 (Vacío = ignorar filtro de ASN)"><?php echo esc_textarea( $current['asns'] ); ?></textarea>
+            <textarea id="bap_rule_asns" name="bap_rule_asns" rows="2" class="large-text code" placeholder="Ej. AS12345 (Vacío = ignorar filtro de ASN)"><?php echo esc_textarea( $current['asns'] ); ?></textarea>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                <button type="button" class="button button-small" onclick="bapAppendPreset('bap_rule_asns', this.dataset.list, ', ')" data-list="AS16509, AS14618, AS396982, AS43515, AS31898, AS45102, AS37963, AS132203, AS45090, AS136907, AS55990">+ Nubes Públicas (AWS, GCP, Oracle, Alibaba, Huawei)</button>
+                <button type="button" class="button button-small" onclick="bapAppendPreset('bap_rule_asns', this.dataset.list, ', ')" data-list="AS24940, AS213230, AS212317, AS14061, AS51167, AS40021, AS141995, AS20473, AS203020, AS207990, AS212238, AS36352, AS9009, AS55286, AS218785, AS200019, AS18779, AS206092, AS137409, AS4229, AS62874, AS200373, AS213541, AS209372, AS150436">+ Hosting VPS y Proxies Abusivos</button>
+                <button type="button" class="button button-small" onclick="bapAppendPreset('bap_rule_asns', this.dataset.list, ', ')" data-list="AS32934, AS210743, AS218653, AS398324, AS22168, AS211298, AS213412, AS208843, AS42969">+ Escáneres y Crawlers Fijos (Meta, Babbar, Censys)</button>
+            </div>
 
         <?php elseif ( 'referer' === $key ) : ?>
             <select name="bap_rule_referer_mode" style="margin-bottom:6px;">
                 <option value="block" <?php selected( $current['referer_mode'] ?? 'block', 'block' ); ?>>BLOQUEAR si el Referer contiene alguno de los patrones</option>
-                <option value="allow" <?php selected( $current['referer_mode'] ?? 'block', 'allow' ); ?>>PERMITIR solo si el Referer contiene alguno (o viene vacÃ­o)</option>
+                <option value="allow" <?php selected( $current['referer_mode'] ?? 'block', 'allow' ); ?>>PERMITIR solo si el Referer contiene alguno (o viene vacío)</option>
             </select><br>
-            <textarea name="bap_rule_referers" rows="3" class="large-text code" placeholder="Ej. /leeme/leeme (Un patrÃ³n por lÃ­nea; vacÃ­o = ignorar filtro)"><?php echo esc_textarea( $current['referers'] ?? '' ); ?></textarea>
+            <textarea name="bap_rule_referers" rows="3" class="large-text code" placeholder="Ej. /leeme/leeme (Un patrón por línea; vacío = ignorar filtro)"><?php echo esc_textarea( $current['referers'] ?? '' ); ?></textarea>
         <?php endif; ?>
     </div>
     <?php
@@ -155,8 +160,28 @@ function bap_render_web_response_and_general_fields( array $current ) {
                     <?php $default_uas = function_exists( 'bap_get_default_blocked_user_agents' ) ? bap_get_default_blocked_user_agents() : ''; ?>
                     <div style="display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
                         <textarea id="bap_blocked_user_agents" name="bap_blocked_user_agents" rows="5" class="large-text code" style="max-width:460px;" placeholder="Ej. sqlmap, nikto, python-requests, GPTBot (vacío = desactivado)"><?php echo esc_textarea( get_option( 'bap_blocked_user_agents', '' ) ); ?></textarea>
-                        <button type="button" class="button button-secondary" onclick="document.getElementById('bap_blocked_user_agents').value=this.dataset.defaults;" data-defaults="<?php echo esc_attr( $default_uas ); ?>">Cargar lista recomendada</button>
+                        <div style="display:flex;flex-direction:column;gap:5px;">
+                            <button type="button" class="button button-secondary" onclick="document.getElementById('bap_blocked_user_agents').value=this.dataset.defaults;" data-defaults="<?php echo esc_attr( $default_uas ); ?>">Cargar lista recomendada</button>
+                            <button type="button" class="button button-small" onclick="bapAppendPreset('bap_blocked_user_agents', this.dataset.list, '\n')" data-list="zgrab, l9scan, WPIntel, PterodactylScan, l9tcpid, TruffleHog-cPanel, ReconX-WP2Shell, shelldrop, pathscan, SQLSpider, libredtail-http, KGBMasscann, ExposureScanner, CensysInspect, InternetMeasurement, ModatScanner, CriminalIP, odin-scanner, phase-scan, EdgeFinger, Nx-zDHub, SCN-ExposureAudit, nmap-http-info, RecordedFuture, NetcraftSurveyAgent, CVE-2026">+ Escáneres y Exploits</button>
+                            <button type="button" class="button button-small" onclick="bapAppendPreset('bap_blocked_user_agents', this.dataset.list, '\n')" data-list="meta-webindexer, Barkrowler, SeekportBot, ibou-search, PetalBot, Bytespider, Amazonbot, Baiduspider, YandexBot, YisouSpider, serpstatbot, DataForSeoBot, SEOkicks, BacklinksExtendedBot, Scrapy, HubSpot, ElevenlabsCrawler, DomainIntelligence, Dataprovider, Paqlebot, KeenableBot, GenomeCrawlerd">+ Bots IA, SEO y Scrapers</button>
+                            <button type="button" class="button button-small" onclick="bapAppendPreset('bap_blocked_user_agents', this.dataset.list, '\n')" data-list="python-requests, python-urllib3, aiohttp, Go-http-client, fasthttp, python-httpx, Chrome/48.0.2564.116, Chrome/34.0.1847, Firefox/29.0, SM-J330G, EdgA/114.0.1823.74, QuarkPC/, OH_Secure_Browser, sense-tron">+ Navegadores Zombi y HTTP</button>
+                        </div>
                     </div>
+                    <script>
+                    function bapAppendPreset(id, rawList, sep) {
+                        var el = document.getElementById(id);
+                        if (!el) return;
+                        var existing = el.value.split(/[\r\n,]+/).map(function(s){ return s.trim(); }).filter(Boolean);
+                        var lowerSet = existing.map(function(s){ return s.toLowerCase(); });
+                        rawList.split(/[\r\n,]+/).map(function(s){ return s.trim(); }).filter(Boolean).forEach(function(item) {
+                            if (lowerSet.indexOf(item.toLowerCase()) === -1) {
+                                existing.push(item);
+                                lowerSet.push(item.toLowerCase());
+                            }
+                        });
+                        el.value = existing.join(sep);
+                    }
+                    </script>
                     <label style="display:block;margin-bottom:4px;">
                         <input type="checkbox" name="bap_block_empty_ua" value="1" <?php checked( get_option( 'bap_block_empty_ua', '0' ), '1' ); ?> />
                         Bloquear también peticiones sin cabecera <code>User-Agent</code> (vacío)
