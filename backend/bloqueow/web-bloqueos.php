@@ -51,6 +51,7 @@ function bap_handle_web_rule_actions() {
 
         $cmode   = ( 'block' === ( $_POST['bap_rule_country_mode'] ?? 'allow' ) ) ? 'block' : 'allow';
         $amode   = ( 'allow' === ( $_POST['bap_rule_asn_mode'] ?? 'block' ) ) ? 'allow' : 'block';
+        $rmode   = ( 'allow' === ( $_POST['bap_rule_referer_mode'] ?? 'block' ) ) ? 'allow' : 'block';
         $raw_ord = explode( ',', sanitize_text_field( wp_unslash( $_POST['bap_rule_order'] ?? '' ) ) );
         $raw_ops = (array) ( $_POST['bap_rule_ops'] ?? [] );
 
@@ -64,6 +65,8 @@ function bap_handle_web_rule_actions() {
             'asns'          => function_exists( 'bap_sanitize_asn_list' )
                 ? bap_sanitize_asn_list( wp_unslash( $_POST['bap_rule_asns'] ?? '' ) )
                 : implode( "\n", bap_parse_list( wp_unslash( $_POST['bap_rule_asns'] ?? '' ), true ) ),
+            'referer_mode'  => $rmode,
+            'referers'      => implode( "\n", array_filter( array_map( 'sanitize_text_field', array_map( 'trim', preg_split( '/[\r\n]+/', (string) wp_unslash( $_POST['bap_rule_referers'] ?? '' ) ) ) ) ) ),
             'abuse_risk'    => max( 0, min( 100, (int) ( $_POST['bap_rule_abuse_risk'] ?? 0 ) ) ),
             'block_tor'     => ( '1' === (string) ( $_POST['bap_rule_block_tor'] ?? '0' ) ) ? '1' : '0',
             'block_firehol' => ( '1' === (string) ( $_POST['bap_rule_block_firehol'] ?? '0' ) ) ? '1' : '0',

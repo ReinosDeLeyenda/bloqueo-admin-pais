@@ -69,6 +69,33 @@ function bap_build_single_condition_check( $key, $ip, $country, array $profile, 
         ];
     }
 
+    if ( 'referer' === $key ) {
+        $ref_raw = trim( (string) ( $profile['referers'] ?? '' ) );
+        if ( '' === $ref_raw ) {
+            return null;
+        }
+        $ref_lines = array_filter( array_map( 'trim', preg_split( '/[\r\n]+/', $ref_raw ) ) );
+        if ( empty( $ref_lines ) ) {
+            return null;
+        }
+        $ref_mode = (string) ( $profile['referer_mode'] ?? 'block' );
+        $http_ref = isset( $_SERVER['HTTP_REFERER'] ) ? (string) wp_unslash( $_SERVER['HTTP_REFERER'] ) : '';
+        $matched  = false;
+        if ( '' !== $http_ref ) {
+            foreach ( $ref_lines as $pat ) {
+                if ( false !== stripos( $http_ref, $pat ) ) {
+                    $matched = true;
+                    break;
+                }
+            }
+        }
+        $pass = ( 'allow' === $ref_mode ) ? ( '' === $http_ref || $matched ) : ! $matched;
+        return [
+            'pass'   => $pass,
+            'reason' => ( 'allow' === $ref_mode ) ? 'HTTP_REFERER no autorizado' : 'HTTP_REFERER bloqueado',
+        ];
+    }
+
     return null;
 }
 

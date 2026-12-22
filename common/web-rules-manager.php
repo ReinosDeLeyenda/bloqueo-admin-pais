@@ -6,12 +6,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 function bap_get_default_web_rule( $enabled = '0' ) {
     return [
         'enabled'       => $enabled,
-        'order'         => [ 'tor', 'firehol', 'abuse', 'country', 'asn' ],
-        'ops'           => [ 'AND', 'AND', 'AND', 'AND' ],
+        'order'         => [ 'tor', 'firehol', 'abuse', 'country', 'asn', 'referer' ],
+        'ops'           => [ 'AND', 'AND', 'AND', 'AND', 'AND' ],
         'country_mode'  => 'allow',
         'countries'     => '',
         'asn_mode'      => 'block',
         'asns'          => '',
+        'referer_mode'  => 'block',
+        'referers'      => '',
         'abuse_risk'    => 0,
         'block_tor'     => '0',
         'block_firehol' => '0',
@@ -22,7 +24,7 @@ function bap_get_default_web_rule( $enabled = '0' ) {
 
 function bap_normalize_web_rule( array $rule ) {
     $def   = bap_get_default_web_rule( '0' );
-    $valid = [ 'tor', 'firehol', 'abuse', 'country', 'asn' ];
+    $valid = [ 'tor', 'firehol', 'abuse', 'country', 'asn', 'referer' ];
     $order = [];
 
     if ( ! empty( $rule['order'] ) && is_array( $rule['order'] ) ) {
@@ -40,12 +42,12 @@ function bap_normalize_web_rule( array $rule ) {
 
     $ops = [];
     if ( ! empty( $rule['ops'] ) && is_array( $rule['ops'] ) ) {
-        for ( $i = 0; $i < 4; $i++ ) {
+        for ( $i = 0; $i < 5; $i++ ) {
             $ops[ $i ] = ( 'OR' === strtoupper( (string) ( $rule['ops'][ $i ] ?? 'AND' ) ) ) ? 'OR' : 'AND';
         }
     } else {
-        $legacy = [ $rule['op_1'] ?? 'AND', $rule['op_2'] ?? 'AND', $rule['op_3'] ?? 'AND', $rule['op_4'] ?? 'AND' ];
-        for ( $i = 0; $i < 4; $i++ ) {
+        $legacy = [ $rule['op_1'] ?? 'AND', $rule['op_2'] ?? 'AND', $rule['op_3'] ?? 'AND', $rule['op_4'] ?? 'AND', $rule['op_5'] ?? 'AND' ];
+        for ( $i = 0; $i < 5; $i++ ) {
             $ops[ $i ] = ( 'OR' === strtoupper( (string) $legacy[ $i ] ) ) ? 'OR' : 'AND';
         }
     }

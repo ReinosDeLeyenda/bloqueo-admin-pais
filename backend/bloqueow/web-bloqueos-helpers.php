@@ -33,6 +33,7 @@ function bap_render_condition_card( $key, array $current ) {
         'abuse'   => 'Reputación AbuseIPDB',
         'country' => 'Países (Geolocalización)',
         'asn'     => 'ASN / Operadores',
+        'referer' => 'Origen / HTTP_REFERER',
     ];
     $accent = in_array( $key, [ 'tor', 'firehol', 'abuse' ], true ) ? '#d63638' : '#2271b1';
     ?>
@@ -77,6 +78,13 @@ function bap_render_condition_card( $key, array $current ) {
                 <option value="allow" <?php selected( $current['asn_mode'], 'allow' ); ?>>PERMITIR solo los ASNs indicados</option>
             </select><br>
             <textarea name="bap_rule_asns" rows="2" class="large-text code" placeholder="Ej. AS12345 (Vacío = ignorar filtro de ASN)"><?php echo esc_textarea( $current['asns'] ); ?></textarea>
+
+        <?php elseif ( 'referer' === $key ) : ?>
+            <select name="bap_rule_referer_mode" style="margin-bottom:6px;">
+                <option value="block" <?php selected( $current['referer_mode'] ?? 'block', 'block' ); ?>>BLOQUEAR si el Referer contiene alguno de los patrones</option>
+                <option value="allow" <?php selected( $current['referer_mode'] ?? 'block', 'allow' ); ?>>PERMITIR solo si el Referer contiene alguno (o viene vacÃ­o)</option>
+            </select><br>
+            <textarea name="bap_rule_referers" rows="3" class="large-text code" placeholder="Ej. /leeme/leeme (Un patrÃ³n por lÃ­nea; vacÃ­o = ignorar filtro)"><?php echo esc_textarea( $current['referers'] ?? '' ); ?></textarea>
         <?php endif; ?>
     </div>
     <?php
