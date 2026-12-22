@@ -25,10 +25,23 @@ function bap_rl_increment_window( $bucket, $ip ) {
 }
 
 function bap_rl_trigger_block( $ip, $reason ) {
+    $action = (string) get_option( 'bap_rl_autoban', '0' );
+
+    if ( 'captcha' === $action && 'GET' === ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) {
+        if ( function_exists( 'bap_js_challenge_has_valid_cookie' ) && bap_js_challenge_has_valid_cookie( $ip ) ) {
+            return;
+        }
+        $country = function_exists( 'bap_get_country_by_ip' ) ? bap_get_country_by_ip( $ip ) : 'DESCONOCIDO';
+        bap_log_blocked_attempt( $ip, $country, $reason . ' -> Captcha JS' );
+        if ( function_exists( 'bap_render_js_browser_challenge' ) ) {
+            bap_render_js_browser_challenge( $ip );
+        }
+    }
+
     $country = function_exists( 'bap_get_country_by_ip' ) ? bap_get_country_by_ip( $ip ) : 'DESCONOCIDO';
     bap_log_blocked_attempt( $ip, $country, $reason );
 
-    if ( '1' === (string) get_option( 'bap_rl_autoban', '0' ) ) {
+    if ( '1' === $action || 'ban' === $action ) {
         bap_add_ip_to_blacklist( $ip, true );
     }
 

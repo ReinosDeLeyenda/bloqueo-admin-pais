@@ -37,16 +37,7 @@ function bap_js_challenge_matches_scope() {
     return false;
 }
 
-add_action( 'init', function() {
-    if ( is_user_logged_in() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) { return; }
-    if ( 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) { return; }
-    if ( ! bap_js_challenge_matches_scope() ) { return; }
-
-    $ip = function_exists( 'bap_get_user_ip' ) ? bap_get_user_ip() : '';
-    if ( '' === $ip || bap_is_server_ip( $ip ) || bap_ip_in_list( $ip, bap_parse_list( get_option( 'bap_whitelist_ips', '' ) ) ) ) { return; }
-    if ( '1' === (string) get_option( 'bap_web_allow_seo_bots', '1' ) && function_exists( 'bap_is_verified_seo_bot' ) && bap_is_verified_seo_bot( $ip ) ) { return; }
-    if ( bap_js_challenge_has_valid_cookie( $ip ) ) { return; }
-
+function bap_render_js_browser_challenge( $ip ) {
     $cname  = bap_js_challenge_cookie_name();
     $token  = bap_js_challenge_expected_token( $ip );
     $salt   = bin2hex( random_bytes( 8 ) );
@@ -69,4 +60,17 @@ add_action( 'init', function() {
     echo 'if(h===t){document.cookie=' . wp_json_encode( $cname . '=' . $token . '; path=/; max-age=43200; SameSite=Lax' ) . ';';
     echo 'document.getElementById("bap-jsc-msg").textContent="Verificado. Redirigiendo...";setTimeout(function(){window.location.reload();},250);break;}}})();</script></body></html>';
     exit;
+}
+
+add_action( 'init', function() {
+    if ( is_user_logged_in() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) { return; }
+    if ( 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) { return; }
+    if ( ! bap_js_challenge_matches_scope() ) { return; }
+
+    $ip = function_exists( 'bap_get_user_ip' ) ? bap_get_user_ip() : '';
+    if ( '' === $ip || bap_is_server_ip( $ip ) || bap_ip_in_list( $ip, bap_parse_list( get_option( 'bap_whitelist_ips', '' ) ) ) ) { return; }
+    if ( '1' === (string) get_option( 'bap_web_allow_seo_bots', '1' ) && function_exists( 'bap_is_verified_seo_bot' ) && bap_is_verified_seo_bot( $ip ) ) { return; }
+    if ( bap_js_challenge_has_valid_cookie( $ip ) ) { return; }
+
+    bap_render_js_browser_challenge( $ip );
 }, 3 );

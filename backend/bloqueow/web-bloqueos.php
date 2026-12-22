@@ -87,7 +87,9 @@ function bap_handle_web_rule_actions() {
         update_option( 'bap_web_country_redirects', $raw_redir );
         update_option( 'bap_rl_max_req_min', max( 0, min( 5000, (int) ( $_POST['bap_rl_max_req_min'] ?? 0 ) ) ) );
         update_option( 'bap_rl_max_404_min', max( 0, min( 1000, (int) ( $_POST['bap_rl_max_404_min'] ?? 0 ) ) ) );
-        update_option( 'bap_rl_autoban', ( '1' === (string) ( $_POST['bap_rl_autoban'] ?? '0' ) ) ? '1' : '0' );
+        $rl_act = sanitize_text_field( wp_unslash( $_POST['bap_rl_autoban'] ?? '0' ) );
+        if ( '1' === $rl_act ) { $rl_act = 'ban'; }
+        update_option( 'bap_rl_autoban', in_array( $rl_act, [ '0', 'captcha', 'ban' ], true ) ? $rl_act : '0' );
         $ua_lines = [];
         foreach ( preg_split( '/[\r\n,]+/', (string) wp_unslash( $_POST['bap_blocked_user_agents'] ?? '' ) ) as $ua_item ) {
             $clean_ua = trim( sanitize_text_field( $ua_item ) );

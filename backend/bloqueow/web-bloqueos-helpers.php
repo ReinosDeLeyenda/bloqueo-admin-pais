@@ -138,12 +138,15 @@ function bap_render_web_response_and_general_fields( array $current ) {
                 </td>
             </tr>
             <tr>
-                <th scope="row">Auto-banear al exceder Rate Limit</th>
+                <th scope="row">Acción al exceder Rate Limit</th>
                 <td>
-                    <label>
-                        <input type="checkbox" name="bap_rl_autoban" value="1" <?php checked( get_option( 'bap_rl_autoban', '0' ), '1' ); ?> />
-                        Añadir automáticamente la IP a la Lista Negra temporal (usa la duración configurada en Bloqueos Admin)
-                    </label>
+                    <?php $rl_mode = (string) get_option( 'bap_rl_autoban', '0' ); if ( '1' === $rl_mode ) { $rl_mode = 'ban'; } ?>
+                    <select name="bap_rl_autoban">
+                        <option value="0" <?php selected( $rl_mode, '0' ); ?>>Desactivado (solo bloqueo temporal 429)</option>
+                        <option value="captcha" <?php selected( $rl_mode, 'captcha' ); ?>>Captcha JS (Pantalla de verificación SHA-256)</option>
+                        <option value="ban" <?php selected( $rl_mode, 'ban' ); ?>>Banear IP (Añadir a la Lista Negra temporal)</option>
+                    </select>
+                    <p class="description">Si eliges <strong>Banear IP</strong>, usa la duración configurada en Bloqueos Admin.</p>
                 </td>
             </tr>
             <tr>
