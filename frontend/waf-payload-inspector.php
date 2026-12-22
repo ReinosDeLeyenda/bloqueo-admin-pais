@@ -38,13 +38,16 @@ function bap_waf_detect_attack_signature( $raw_value ) {
         return 'Evasión por doble codificación URL';
     }
 
-    $val = rawurldecode( $raw );
+    $val = rawurldecode( str_replace( '+', ' ', $raw ) );
 
     $rules = [
+        'RCE PHP-CGI / Directivas PHP'  => '/(?:allow_url_include|auto_prepend_file|auto_append_file|open_basedir\s*=|disable_functions\s*=|-d\s+allow_url)/i',
+        'Exploit WordPress (User/Callback)' => '/(?:wp_insert_user|wp_create_user|wp_update_user|fallback_cb\s*=)/i',
+        'Escáner de credenciales / Archivos sensibles' => '/(?:\/q=\/\.|\/\.env\b|\/\.git\/(?:config|HEAD|logs)|\/\.svn\/|\/\.aws\/credentials|wp-config\.(?:php|bak|old|save|txt)|sftp-config\.json|dump\.sql)/i',
         'SQL Injection (SQLi)'          => '/(?:\bunion\s+(?:all\s+)?select\b|\bselect\b.{1,60}\bfrom\s+(?:information_schema|mysql\.|wp_users)|\b(?:sleep|benchmark)\s*\(\s*\d+|\b(?:drop|truncate)\s+table\b|\'\s*(?:or|and)\s+[\'"]?\d+[\'"]?\s*=\s*[\'"]?\d+)/i',
         'Cross-Site Scripting (XSS)'    => '/(?:<\s*script\b|javascript\s*:|vbscript\s*:|\bon(?:error|load|mouseover|focus|click)\s*=|<\s*iframe\b[^>]*src\s*=)/i',
         'Path Traversal / LFI'          => '/(?:\.\.\/|\.\.\\\\|\/etc\/passwd\b|\/etc\/shadow\b|\/proc\/self\/environ|php:\/\/(?:input|filter)|expect:\/\/)/i',
-        'Inyección PHP / Object Inject' => '/(?:<\?php\b|\b(?:base64_decode|gzinflate|shell_exec|passthru|system|eval)\s*\(|O:\d+:"[a-zA-Z0-9_\\\\]+":\d+:\{)/i',
+        'Inyección PHP / Object Inject' => '/(?:<\?php\b|\b(?:base64_decode|gzinflate|shell_exec|passthru|proc_open|popen|phpinfo|system|eval)\s*\(|(?:^|[\/?&])phpinfo\s*=|O:\d+:"[a-zA-Z0-9_\\\\]+":\d+:\{)/i',
     ];
 
     foreach ( $rules as $label => $regex ) {
@@ -142,7 +145,7 @@ add_action( 'init', function() {
     bap_log_blocked_attempt( $ip, $country, $reason );
 
     if ( '1' === (string) get_option( 'bap_waf_autoban', '0' ) ) {
-        bap_add_ip_to_blacklist( $ip, true );
+        bap_add_ip_to_blacklist( $ip, false );
     }
 
     $msg = (string) get_option( 'bap_web_block_message', 'Petición bloqueada por el cortafuegos de seguridad (WAF).' );
