@@ -66,15 +66,19 @@ add_action( 'init', function() {
         return;
     }
 
+    if ( ! defined( 'BAP_SKIP_EXTERNAL_APIS' ) ) {
+        define( 'BAP_SKIP_EXTERNAL_APIS', true );
+    }
+
     $reason  = 'Web: Ruta Trampa activada (' . $matched . ')';
     $country = function_exists( 'bap_get_country_by_ip' ) ? bap_get_country_by_ip( $ip ) : 'DESCONOCIDO';
     bap_log_blocked_attempt( $ip, $country, $reason );
 
-    bap_add_ip_to_blacklist( $ip, true );
+    bap_add_ip_to_blacklist( $ip, false );
 
     $msg = (string) get_option( 'bap_web_block_message', 'Acceso bloqueado por seguridad.' );
     if ( function_exists( 'bap_render_custom_403_page' ) ) {
         bap_render_custom_403_page( 'Acceso denegado', $msg, $ip, $country, $reason );
     }
     wp_die( '<h1>Acceso denegado</h1><p>' . esc_html( $msg ) . '</p>', 'Acceso Restringido', [ 'response' => 403 ] );
-}, 1 );
+}, 0 );

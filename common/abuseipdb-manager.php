@@ -104,6 +104,9 @@ function bap_download_abuseipdb_database() {
 }
 
 function bap_get_abuseipdb_score( $ip, $allow_live_api = true ) {
+    if ( defined( 'BAP_SKIP_EXTERNAL_APIS' ) && BAP_SKIP_EXTERNAL_APIS ) {
+        return null;
+    }
     if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
         return null;
     }
